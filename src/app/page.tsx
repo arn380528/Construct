@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import { getDashboardForRole, type UserRole } from '@/lib/auth/roles';
+import { cn } from '@/lib/utils';
 
 export default async function HomePage() {
   const supabase = await createClient();
@@ -34,12 +35,12 @@ export default async function HomePage() {
           get AI-powered estimates, and manage projects end to end.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Button asChild size="lg">
-            <Link href="/signup">Sign up</Link>
-          </Button>
-          <Button asChild variant="outline" size="lg">
-            <Link href="/login">Log in</Link>
-          </Button>
+          <Link href="/signup" className={cn(buttonVariants({ size: 'lg' }))}>
+            Sign up
+          </Link>
+          <Link href="/login" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }))}>
+            Log in
+          </Link>
         </div>
       </div>
     </div>

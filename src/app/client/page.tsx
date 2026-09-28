@@ -1,21 +1,47 @@
+import { createClient } from '@/lib/supabase/server';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { FileText, HandCoins, MessageSquare, Wallet } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { FileText, HandCoins, CheckCircle, FilePlus } from 'lucide-react';
+import Link from 'next/link';
 
-export default function ClientDashboard() {
+export default async function ClientDashboard() {
+  const supabase = await createClient();
+
+  // Fetch real tender counts
+  const { data: tenders } = await supabase
+    .from('tenders')
+    .select('status');
+
+  const allTenders = tenders || [];
+  const draftCount = allTenders.filter((t) => t.status === 'draft').length;
+  const publishedCount = allTenders.filter((t) => t.status === 'published').length;
+  const activeCount = allTenders.filter((t) => t.status === 'awarded' || t.status === 'in_progress').length;
+  const completedCount = allTenders.filter((t) => t.status === 'completed').length;
+
   const stats = [
-    { label: 'Active Tenders', value: '0', icon: FileText },
-    { label: 'Total Bids Received', value: '0', icon: HandCoins },
-    { label: 'Unread Messages', value: '0', icon: MessageSquare },
-    { label: 'Wallet Balance', value: '₹0', icon: Wallet },
+    { label: 'Drafts', value: draftCount.toString(), icon: FileText },
+    { label: 'Published', value: publishedCount.toString(), icon: HandCoins },
+    { label: 'Active (Awarded / In Progress)', value: activeCount.toString(), icon: FileText },
+    { label: 'Completed', value: completedCount.toString(), icon: CheckCircle },
   ];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Client Dashboard</h1>
-        <p className="text-muted-foreground">
-          Welcome to Construct. Create your first tender to get started.
-        </p>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Client Dashboard</h1>
+          <p className="text-muted-foreground">
+            Welcome to Construct. Create a tender to get started.
+          </p>
+        </div>
+        <Link
+          href="/client/tenders/new"
+          className={cn(buttonVariants())}
+        >
+          <FilePlus className="h-4 w-4 mr-1" />
+          New Tender
+        </Link>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
