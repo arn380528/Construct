@@ -1,0 +1,413 @@
+/**
+ * RLS Check Script
+ *
+ * Run: npx tsx scripts/rls-check.ts
+ *
+ * Uses the service-role client to create throwaway test users,
+ * then tests RLS policies by signing in as each user with an anon-key client.
+ * Prints PASS/FAIL for each check and cleans up test users at the end.
+ */
+
+import { createClient } from '@supabase/supabase-js';
+import * as dotenv from 'dotenv';
+import * as path from 'path';
+
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+
+if (!SUPABASE_URL || !ANON_KEY || !SERVICE_ROLE_KEY) {
+  console.error('Missing required env vars. Check .env.local');
+  process.exit(1);
+}
+
+// Service role client (bypasses RLS)
+const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
+
+interface TestUser {
+  id: string;
+  email: string;
+  password: string;
+  role: string;
+}
+
+const results: { name: string; passed: boolean; detail?: string }[] = [];
+
+function log(name: string, passed: boolean, detail?: string) {
+  results.push({ name, passed, detail });
+  const icon = passed ? '✅ PASS' : '❌ FAIL';
+  console.log(`${icon}: ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+async function createTestUser(
+  email: string,
+  password: string,
+  role: string,
+  fullName: string
+): Promise<TestUser> {
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { role, full_name: fullName },
+  });
+  if (error) throw new Error(`Failed to create user ${email}: ${error.message}`);
+  return { id: data.user.id, email, password, role };
+}
+
+async function signedInClient(email: string, password: string) {
+  const client = createClient(SUPABASE_URL, ANON_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(`Failed to sign in as ${email}: ${error.message}`);
+  return client;
+}
+
+async function deleteTestUser(userId: string) {
+  // Delete profile first (cascade should handle wallets, etc.)
+  await admin.from('profiles').delete().eq('id', userId);
+  await admin.auth.admin.deleteUser(userId);
+}
+
+async function main() {
+  const testUsers: TestUser[] = [];
+  const ts = Date.now();
+
+  try {
+    // =========== CREATE TEST USERS ===========
+    console.log('\n--- Creating test users ---\n');
+
+    // "Admin" attempt — should default to client
+    const adminAttempt = await createTestUser(
+      `test-admin-${ts}@example.com`,
+      'TestPass123!',
+      'admin',
+      'Admin Attempt'
+    );
+    testUsers.push(adminAttempt);
+
+    const clientA = await createTestUser(
+      `test-clientA-${ts}@example.com`,
+      'TestPass123!',
+      'client',
+      'Client A'
+    );
+    testUsers.push(clientA);
+
+    const clientB = await createTestUser(
+      `test-clientB-${ts}@example.com`,
+      'TestPass123!',
+      'client',
+      'Client B'
+    );
+    testUsers.push(clientB);
+
+    const contractorC = await createTestUser(
+      `test-contractorC-${ts}@example.com`,
+      'TestPass123!',
+      'contractor',
+      'Contractor C'
+    );
+    testUsers.push(contractorC);
+
+    console.log('\n--- Running checks ---\n');
+
+    // =========== CHECK 1: Admin role cannot be self-assigned ===========
+    {
+      const { data: profile } = await admin
+        .from('profiles')
+        .select('role')
+        .eq('id', adminAttempt.id)
+        .single();
+      log(
+        '1. Signup with role=admin results in role=client',
+        profile?.role === 'client',
+        `Got role: ${profile?.role}`
+      );
+    }
+
+    // =========== CHECK 2: Every new user has exactly one wallet ===========
+    {
+      for (const user of [clientA, clientB, contractorC]) {
+        const { data: wallets } = await admin
+          .from('wallets')
+          .select('*')
+          .eq('user_id', user.id);
+        const hasOne = wallets?.length === 1 && wallets[0].kind === 'user';
+        log(
+          `2. ${user.email.split('@')[0]} has exactly one wallet (kind=user)`,
+          hasOne,
+          `Found ${wallets?.length} wallet(s)`
+        );
+      }
+    }
+
+    // =========== CHECK 3: Contractor cannot change role or is_verified ===========
+    {
+      const ccClient = await signedInClient(contractorC.email, contractorC.password);
+
+      const { error: roleErr } = await ccClient
+        .from('profiles')
+        .update({ role: 'admin' })
+        .eq('id', contractorC.id);
+      log('3a. Contractor changing own role to admin fails', !!roleErr, roleErr?.message);
+
+      const { error: verifiedErr } = await ccClient
+        .from('profiles')
+        .update({ is_verified: true })
+        .eq('id', contractorC.id);
+      log('3b. Contractor changing own is_verified fails', !!verifiedErr, verifiedErr?.message);
+
+      const { error: nameErr } = await ccClient
+        .from('profiles')
+        .update({ full_name: 'Updated Name' })
+        .eq('id', contractorC.id);
+      log('3c. Contractor changing own full_name succeeds', !nameErr, nameErr?.message);
+    }
+
+    // =========== CHECKS 4-7: Tender visibility and bids ===========
+    {
+      const caClient = await signedInClient(clientA.email, clientA.password);
+      const cbClient = await signedInClient(clientB.email, clientB.password);
+      const ccClient = await signedInClient(contractorC.email, contractorC.password);
+
+      // Get a category ID for the tender
+      const { data: cats } = await admin.from('categories').select('id').limit(1);
+      const categoryId = cats?.[0]?.id;
+
+      if (!categoryId) {
+        log('4-7. Skipped (no categories found)', false, 'Run seed.sql first');
+      } else {
+        // Client A creates a draft tender
+        const { data: tender } = await caClient
+          .from('tenders')
+          .insert({
+            client_id: clientA.id,
+            category_id: categoryId,
+            title: 'Test Tender',
+            status: 'draft',
+          })
+          .select()
+          .single();
+
+        const tenderId = tender?.id;
+
+        if (!tenderId) {
+          log('4. Client A creates a draft tender', false, 'Insert failed');
+        } else {
+          log('4a. Client A creates a draft tender', true);
+
+          // Check 4: Client B cannot see it
+          const { data: cbTenders } = await cbClient
+            .from('tenders')
+            .select('id')
+            .eq('id', tenderId);
+          log('4b. Client B cannot see draft tender', cbTenders?.length === 0);
+
+          // Check 4: Contractor C cannot see it
+          const { data: ccTenders } = await ccClient
+            .from('tenders')
+            .select('id')
+            .eq('id', tenderId);
+          log('4c. Contractor C cannot see draft tender', ccTenders?.length === 0);
+
+          // Check 5: Publish it
+          await caClient
+            .from('tenders')
+            .update({ status: 'published' })
+            .eq('id', tenderId);
+
+          const { data: ccPublished } = await ccClient
+            .from('tenders')
+            .select('id')
+            .eq('id', tenderId);
+          log('5a. Contractor C can see published tender', ccPublished?.length === 1);
+
+          const { data: cbPublished } = await cbClient
+            .from('tenders')
+            .select('id')
+            .eq('id', tenderId);
+          log('5b. Client B still cannot see published tender', cbPublished?.length === 0);
+
+          // Check 6: Contractor C bids
+          const { error: bidErr } = await ccClient.from('bids').insert({
+            tender_id: tenderId,
+            contractor_id: contractorC.id,
+            price: 100000,
+            timeline_days: 30,
+          });
+          log('6a. Contractor C bids on published tender succeeds', !bidErr, bidErr?.message);
+
+          // Second bid by C should fail (unique constraint)
+          const { error: dupBidErr } = await ccClient.from('bids').insert({
+            tender_id: tenderId,
+            contractor_id: contractorC.id,
+            price: 200000,
+            timeline_days: 60,
+          });
+          log('6b. Duplicate bid by C fails', !!dupBidErr);
+
+          // Client B bidding should fail (not a contractor)
+          const { error: cbBidErr } = await cbClient.from('bids').insert({
+            tender_id: tenderId,
+            contractor_id: clientB.id,
+            price: 150000,
+            timeline_days: 45,
+          });
+          log('6c. Client B inserting a bid fails', !!cbBidErr);
+
+          // Check 7: Contractor C bidding on a draft tender fails
+          const { data: draftTender } = await caClient
+            .from('tenders')
+            .insert({
+              client_id: clientA.id,
+              category_id: categoryId,
+              title: 'Draft Tender for Test',
+              status: 'draft',
+            })
+            .select()
+            .single();
+
+          if (draftTender?.id) {
+            const { error: draftBidErr } = await ccClient.from('bids').insert({
+              tender_id: draftTender.id,
+              contractor_id: contractorC.id,
+              price: 100000,
+              timeline_days: 30,
+            });
+            log('7. Contractor C bidding on draft tender fails', !!draftBidErr);
+
+            // Cleanup draft tender
+            await caClient.from('tenders').delete().eq('id', draftTender.id);
+          }
+
+          // Cleanup bids and tender
+          await admin.from('bids').delete().eq('tender_id', tenderId);
+          await admin.from('tenders').delete().eq('id', tenderId);
+        }
+      }
+    }
+
+    // =========== CHECK 8: Cannot insert into ledger_entries or wallets ===========
+    {
+      const caClient = await signedInClient(clientA.email, clientA.password);
+
+      const { error: walletErr } = await caClient.from('wallets').insert({
+        user_id: clientA.id,
+        kind: 'user',
+      });
+      log('8a. User inserting into wallets fails', !!walletErr);
+
+      const { error: ledgerErr } = await caClient.from('ledger_entries').insert({
+        wallet_id: '00000000-0000-0000-0000-000000000000',
+        entry_type: 'deposit',
+        amount: 1000,
+        group_id: '00000000-0000-0000-0000-000000000000',
+      });
+      log('8b. User inserting into ledger_entries fails', !!ledgerErr);
+    }
+
+    // =========== CHECK 9: Credentials ===========
+    {
+      const ccClient = await signedInClient(contractorC.email, contractorC.password);
+      const caClient = await signedInClient(clientA.email, clientA.password);
+
+      // Approved status should fail
+      const { error: approvedErr } = await ccClient.from('credentials').insert({
+        contractor_id: contractorC.id,
+        type: 'license',
+        file_path: '/test/file.pdf',
+        status: 'approved',
+      });
+      log('9a. Contractor inserting credential with status=approved fails', !!approvedErr);
+
+      // Pending status should succeed
+      const { data: pendingCred, error: pendingErr } = await ccClient
+        .from('credentials')
+        .insert({
+          contractor_id: contractorC.id,
+          type: 'license',
+          file_path: '/test/file.pdf',
+          status: 'pending',
+        })
+        .select()
+        .single();
+      log('9b. Contractor inserting credential with status=pending succeeds', !pendingErr);
+
+      // Client A cannot read contractor C's credentials
+      const { data: caCreds } = await caClient
+        .from('credentials')
+        .select('*')
+        .eq('contractor_id', contractorC.id);
+      log("9c. Client A cannot read contractor C's credentials", caCreds?.length === 0);
+
+      // Cleanup
+      if (pendingCred?.id) {
+        await admin.from('credentials').delete().eq('id', pendingCred.id);
+      }
+    }
+
+    // =========== CHECK 10: Anonymous access ===========
+    {
+      const anonClient = createClient(SUPABASE_URL, ANON_KEY, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      // Don't sign in — this is the anonymous client
+
+      const { data: cats } = await anonClient.from('categories').select('*');
+      log('10a. Anonymous can read categories', (cats?.length || 0) >= 12, `Got ${cats?.length}`);
+
+      const { data: tenders, error: tenderErr } = await anonClient
+        .from('tenders')
+        .select('*');
+      log(
+        '10b. Anonymous cannot read tenders',
+        tenders?.length === 0 || !!tenderErr,
+        tenderErr?.message
+      );
+
+      const { data: profiles, error: profileErr } = await anonClient
+        .from('profiles')
+        .select('*');
+      log(
+        '10c. Anonymous cannot read profiles',
+        profiles?.length === 0 || !!profileErr,
+        profileErr?.message
+      );
+    }
+  } catch (err) {
+    console.error('\n💥 Unexpected error:', err);
+  } finally {
+    // =========== CLEANUP ===========
+    console.log('\n--- Cleaning up test users ---\n');
+    for (const user of testUsers) {
+      try {
+        await deleteTestUser(user.id);
+        console.log(`  Deleted: ${user.email}`);
+      } catch (err) {
+        console.error(`  Failed to delete ${user.email}:`, err);
+      }
+    }
+
+    // =========== SUMMARY ===========
+    console.log('\n========== SUMMARY ==========\n');
+    const passed = results.filter((r) => r.passed).length;
+    const failed = results.filter((r) => !r.passed).length;
+    console.log(`  ${passed} passed, ${failed} failed out of ${results.length} checks\n`);
+
+    if (failed > 0) {
+      console.log('Failed checks:');
+      results
+        .filter((r) => !r.passed)
+        .forEach((r) => console.log(`  ❌ ${r.name}${r.detail ? `: ${r.detail}` : ''}`));
+      process.exit(1);
+    }
+  }
+}
+
+main();
