@@ -43,6 +43,8 @@ Run these SQL files **in order** in the Supabase SQL Editor (or use `supabase db
 1. `supabase/migrations/0001_schema.sql` — Tables, enums, indexes
 2. `supabase/migrations/0002_functions_triggers.sql` — Functions and triggers
 3. `supabase/migrations/0003_rls.sql` — Row Level Security policies
+4. `supabase/migrations/0004_category_forms.sql` — Form schemas for the 12 categories (Week 2)
+5. `supabase/migrations/0005_storage_tender_photos.sql` — Storage bucket and policies for tender photos (Week 2)
 
 Then run the seed:
 ```

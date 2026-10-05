@@ -380,6 +380,112 @@ async function main() {
         profileErr?.message
       );
     }
+
+    // =========== WEEK 2 CHECKS (Storage and Deletion) ===========
+    {
+      console.log('\n--- Running Week 2 Checks ---\n');
+      const caClient = await signedInClient(clientA.email, clientA.password);
+      const cbClient = await signedInClient(clientB.email, clientB.password);
+      const ccClient = await signedInClient(contractorC.email, contractorC.password);
+      const anonClient = createClient(SUPABASE_URL, ANON_KEY, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      const { data: cats } = await admin.from('categories').select('id').limit(1);
+      const categoryId = cats?.[0]?.id;
+
+      if (categoryId) {
+        // Contractor C cannot insert a tender
+        const { error: ccTenderErr } = await ccClient
+          .from('tenders')
+          .insert({
+            client_id: contractorC.id,
+            category_id: categoryId,
+            title: 'Contractor Tender',
+            status: 'draft',
+          });
+        log('W2-1. Contractor C cannot insert a tender', !!ccTenderErr);
+
+        // Client A creates a tender for storage testing
+        const { data: tender } = await caClient
+          .from('tenders')
+          .insert({
+            client_id: clientA.id,
+            category_id: categoryId,
+            title: 'Storage Test Tender',
+            status: 'draft',
+          })
+          .select()
+          .single();
+        
+        const tenderId = tender?.id;
+
+        if (tenderId) {
+          // Dummy file content (1 pixel transparent PNG)
+          const dummyFile = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 0, 1, 0, 0, 5, 0, 1, 13, 10, 45, 180, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
+          const testPath = `${tenderId}/test.png`;
+          const bucket = 'tender-photos';
+
+          // Client A uploads
+          const { error: caUploadErr } = await caClient.storage
+            .from(bucket)
+            .upload(testPath, dummyFile, { contentType: 'image/png' });
+          log('W2-2a. Client A can upload to their tender', !caUploadErr, caUploadErr?.message);
+
+          // Client B tries to upload to A's tender
+          const { error: cbUploadErr } = await cbClient.storage
+            .from(bucket)
+            .upload(`${tenderId}/test_b.png`, dummyFile, { contentType: 'image/png' });
+          log('W2-2b. Client B cannot upload to A\'s folder', !!cbUploadErr);
+
+          // Anon tries to read
+          const { data: anonDownloadData, error: anonDownloadErr } = await anonClient.storage
+            .from(bucket)
+            .download(testPath);
+          log('W2-2c. Anon cannot read photo', !!anonDownloadErr || !anonDownloadData);
+
+          // Contractor C tries to read while draft
+          const { error: ccDraftReadErr } = await ccClient.storage
+            .from(bucket)
+            .download(testPath);
+          log('W2-3a. Contractor C cannot read photo while draft', !!ccDraftReadErr);
+
+          // Client A publishes
+          await caClient.from('tenders').update({ status: 'published' }).eq('id', tenderId);
+
+          // Contractor C tries to read after publish
+          const { error: ccPubReadErr } = await ccClient.storage
+            .from(bucket)
+            .download(testPath);
+          log('W2-3b. Contractor C can read photo after publish', !ccPubReadErr, ccPubReadErr?.message);
+
+          // Client B tries to delete A's photo
+          const { data: cbDelData, error: cbDelErr } = await cbClient.storage
+            .from(bucket)
+            .remove([testPath]);
+          log('W2-4a. Client B cannot delete A\'s photo', !!cbDelErr || cbDelData?.length === 0);
+
+          // Client A tries to delete published tender
+          await caClient
+            .from('tenders')
+            .delete()
+            .eq('id', tenderId); // The RLS policy restricts this to status = 'draft'
+          const { data: checkTender } = await caClient.from('tenders').select('id').eq('id', tenderId);
+          log('W2-5. Client A cannot delete published tender', checkTender && checkTender.length > 0);
+
+          // Reset to draft and client A deletes photo
+          await admin.from('tenders').update({ status: 'draft' }).eq('id', tenderId); // Admin resets it because caClient could be restricted
+          
+          const { error: caDelErr } = await caClient.storage
+            .from(bucket)
+            .remove([testPath]);
+          log('W2-4b. Client A can delete their own photo', !caDelErr, caDelErr?.message);
+
+          // Clean up
+          await admin.from('tenders').delete().eq('id', tenderId);
+        }
+      }
+    }
   } catch (err) {
     console.error('\n💥 Unexpected error:', err);
   } finally {

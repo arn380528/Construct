@@ -38,7 +38,9 @@ construct/
 │  ├─ migrations/
 │  │  ├─ 0001_schema.sql
 │  │  ├─ 0002_functions_triggers.sql
-│  │  └─ 0003_rls.sql
+│  │  ├─ 0003_rls.sql
+│  │  ├─ 0004_category_forms.sql  # Form schemas (stable keys, unit suffixes)
+│  │  └─ 0005_storage_tender_photos.sql
 │  └─ seed.sql                    # categories
 ├─ scripts/
 │  └─ rls-check.ts
@@ -49,12 +51,14 @@ construct/
    │  ├─ (auth)/login/page.tsx
    │  ├─ (auth)/signup/page.tsx
    │  ├─ client/layout.tsx + page.tsx
+   │  ├─ client/tenders/...       # Week 2 My Tenders & Wizard
    │  ├─ contractor/layout.tsx + page.tsx
    │  └─ admin/layout.tsx + page.tsx
    ├─ components/
    │  ├─ ui/                      # shadcn
    │  ├─ auth/{LoginForm,SignupForm,LogoutButton}.tsx
-   │  └─ layout/{DashboardShell,Sidebar,Topbar}.tsx
+   │  ├─ layout/{DashboardShell,Sidebar,Topbar}.tsx
+   │  └─ tender/...               # Week 2 forms and cards
    ├─ lib/
    │  ├─ supabase/{client.ts,server.ts,middleware.ts}
    │  ├─ auth/{getCurrentProfile.ts,roles.ts}

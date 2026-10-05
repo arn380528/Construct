@@ -9,7 +9,7 @@ import {
   ALLOWED_TYPES,
   buildPhotoPath,
 } from '@/lib/storage/tender-photos';
-import { Button } from '@/components/ui/button';
+
 import { X, Upload, Loader2, ImagePlus } from 'lucide-react';
 import { toast } from 'sonner';
 import imageCompression from 'browser-image-compression';

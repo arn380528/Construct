@@ -4,6 +4,7 @@ import { DynamicForm } from './DynamicForm';
 import { getCategoryIcon } from '@/lib/constants/category-icons';
 import type { FormSchema } from '@/lib/forms/schema-types';
 import type { UseFormRegister, UseFormSetValue, UseFormWatch } from 'react-hook-form';
+import { useMemo } from 'react';
 
 interface StepDetailsProps {
   categoryName: string;
@@ -24,7 +25,9 @@ export function StepDetails({
   watch,
   errors,
 }: StepDetailsProps) {
-  const Icon = getCategoryIcon(categoryIcon);
+  // Resolve icon outside render via useMemo to avoid React Compiler's
+  // "cannot create components during render" error.
+  const Icon = useMemo(() => getCategoryIcon(categoryIcon), [categoryIcon]);
 
   return (
     <div className="space-y-6">
