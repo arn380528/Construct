@@ -3,7 +3,7 @@
 import { getCategoryIcon } from '@/lib/constants/category-icons';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 
 interface CategoryCardProps {
   slug: string;
@@ -14,7 +14,9 @@ interface CategoryCardProps {
 
 export function CategoryCard({ slug, name, iconName, onClick }: CategoryCardProps) {
   const [isPending, setIsPending] = useState(false);
-  const Icon = getCategoryIcon(iconName);
+  // Resolve icon outside render via useMemo to avoid React Compiler's
+  // "cannot create components during render" error.
+  const Icon = useMemo(() => getCategoryIcon(iconName), [iconName]);
 
   const handleClick = () => {
     setIsPending(true);

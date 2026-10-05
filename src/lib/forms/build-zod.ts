@@ -35,8 +35,8 @@ export function buildDetailsSchema(
 function buildFieldSchema(field: FormField): z.ZodTypeAny {
   switch (field.type) {
     case 'number': {
-      // Zod 4: use z.number().coerce() and z.transform for empty string handling
-      let schema = z.number({ message: `${field.label} must be a number` }).coerce();
+      // Zod 4: z.coerce.number() coerces strings to numbers
+      let schema = z.coerce.number({ message: `${field.label} must be a number` });
       if (field.min !== undefined) {
         schema = schema.min(field.min, `${field.label} must be at least ${field.min}`);
       }
