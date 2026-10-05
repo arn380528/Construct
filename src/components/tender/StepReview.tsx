@@ -8,8 +8,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { FormSchema } from '@/lib/forms/schema-types';
+import { EstimateSheet } from '@/app/client/tenders/[id]/edit/EstimateSheet';
 
 interface StepReviewProps {
+  tenderId: string;
   schema: FormSchema;
   categoryName: string;
   formValues: Record<string, unknown>;
@@ -22,7 +24,7 @@ interface MissingField {
   step: number;
 }
 
-export function StepReview({ schema, categoryName, formValues, photos, onGoToStep }: StepReviewProps) {
+export function StepReview({ tenderId, schema, categoryName, formValues, photos, onGoToStep }: StepReviewProps) {
   // Run strict validation to find missing required fields
   const strictSchema = buildDetailsSchema(schema, { strict: true });
   const strippedDetails = stripHiddenFields(schema.fields, (formValues.details || {}) as Record<string, unknown>);
@@ -151,9 +153,10 @@ export function StepReview({ schema, categoryName, formValues, photos, onGoToSte
         <Button type="submit" variant="outline">
           Save draft
         </Button>
-        <Button type="button" disabled className="opacity-60">
-          Get AI estimate (Week 3)
-        </Button>
+        <EstimateSheet
+          tenderId={tenderId}
+          disabled={!isReady}
+        />
       </div>
     </div>
   );

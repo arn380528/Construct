@@ -471,7 +471,7 @@ async function main() {
             .delete()
             .eq('id', tenderId); // The RLS policy restricts this to status = 'draft'
           const { data: checkTender } = await caClient.from('tenders').select('id').eq('id', tenderId);
-          log('W2-5. Client A cannot delete published tender', checkTender && checkTender.length > 0);
+          log('W2-5. Client A cannot delete published tender', !!(checkTender && checkTender.length > 0));
 
           // Reset to draft and client A deletes photo
           await admin.from('tenders').update({ status: 'draft' }).eq('id', tenderId); // Admin resets it because caClient could be restricted
@@ -484,6 +484,106 @@ async function main() {
           // Clean up
           await admin.from('tenders').delete().eq('id', tenderId);
         }
+      }
+    }
+
+    // =========== WEEK 4 CHECKS (Bidding & Awarding) ===========
+    {
+      console.log('\n--- Running Week 4 Checks ---\n');
+      const caClient = await signedInClient(clientA.email, clientA.password);
+      const cbClient = await signedInClient(clientB.email, clientB.password);
+      const ccClient = await signedInClient(contractorC.email, contractorC.password);
+      
+      const { data: cats } = await admin.from('categories').select('id').limit(1);
+      const categoryId = cats?.[0]?.id;
+
+      if (categoryId) {
+        // Create tender and publish
+        const { data: tender } = await caClient.from('tenders').insert({
+          client_id: clientA.id,
+          category_id: categoryId,
+          title: 'Week 4 Test Tender',
+          status: 'published',
+        }).select().single();
+        const tenderId = tender!.id;
+
+        // Create estimates so it can be awarded (due to defense in depth function)
+        await admin.from('estimates').insert({
+          tender_id: tenderId,
+          line_items: [{ item_name: 'Item', quantity: 1, rate_min: 10, rate_max: 20 }],
+          contingency_pct: 0.1,
+          subtotal_min: 10,
+          subtotal_max: 20,
+          contingency_min: 1,
+          contingency_max: 2,
+          total_min: 11,
+          total_max: 22,
+          duration_days: 10,
+          assumptions: [],
+          milestones: [{ title: 'Init', percentage: 100 }],
+        });
+
+        // Add contractor C bid
+        const { data: bidC } = await ccClient.from('bids').insert({
+          tender_id: tenderId,
+          contractor_id: contractorC.id,
+          price: 100000,
+          timeline_days: 30,
+          proposed_milestones: [{ title: 'All', percentage: 100 }],
+        }).select().single();
+        const bidCId = bidC!.id;
+
+        // Check: Contractor C can update their own submitted bid
+        const { error: updErr1 } = await ccClient.from('bids').update({ price: 105000 }).eq('id', bidCId);
+        log('W4-1. Contractor C can update their own submitted bid', !updErr1, updErr1?.message);
+
+        // Add dummy contractor D to check cross-update
+        const contractorD = await createTestUser(`test-contractorD-${ts}@example.com`, 'TestPass123!', 'contractor', 'Contractor D');
+        testUsers.push(contractorD);
+        const cdClient = await signedInClient(contractorD.email, contractorD.password);
+        
+        const { data: bidD } = await cdClient.from('bids').insert({
+          tender_id: tenderId,
+          contractor_id: contractorD.id,
+          price: 90000,
+          timeline_days: 20,
+          proposed_milestones: [{ title: 'Half', percentage: 50 }, { title: 'Half2', percentage: 50 }],
+        }).select().single();
+        const bidDId = bidD!.id;
+
+        const { data: updD, error: updErr2 } = await ccClient.from('bids').update({ price: 99999 }).eq('id', bidDId).select();
+        log('W4-2. Contractor C cannot update contractor D bid', updD?.length === 0 || !!updErr2);
+
+        // Check: Non-owning client (B) cannot award A's tender
+        const { error: awardErr1 } = await cbClient.rpc('award_bid', { p_bid_id: bidCId });
+        log('W4-3. Client B cannot award Client A tender', !!awardErr1, awardErr1?.message);
+
+        // Check: Client A awards to Contractor C
+        const { error: awardErr2 } = await caClient.rpc('award_bid', { p_bid_id: bidCId });
+        log('W4-4. Client A can award bid to Contractor C', !awardErr2, awardErr2?.message);
+
+        // Post-award checks
+        const { data: tAfter } = await admin.from('tenders').select('status, awarded_bid_id').eq('id', tenderId).single();
+        log('W4-5a. Tender status is awarded and bid is linked', tAfter?.status === 'awarded' && tAfter.awarded_bid_id === bidCId);
+
+        const { data: bAfterC } = await admin.from('bids').select('status').eq('id', bidCId).single();
+        log('W4-5b. Accepted bid is marked accepted', bAfterC?.status === 'accepted');
+
+        const { data: bAfterD } = await admin.from('bids').select('status').eq('id', bidDId).single();
+        log('W4-5c. Other bid is marked rejected', bAfterD?.status === 'rejected');
+
+        const { data: milestones } = await admin.from('milestones').select('*').eq('tender_id', tenderId).order('seq');
+        log('W4-5d. Milestones match the accepted bid', milestones?.length === 1 && milestones[0].percentage === 100);
+
+        // Check: Cannot update bid after it's accepted/rejected
+        const { data: updAfter, error: updErrAfter } = await ccClient.from('bids').update({ price: 120000 }).eq('id', bidCId).select();
+        log('W4-6. Contractor C cannot update accepted bid', updAfter?.length === 0 || !!updErrAfter);
+
+        // Cleanup
+        await admin.from('milestones').delete().eq('tender_id', tenderId);
+        await admin.from('estimates').delete().eq('tender_id', tenderId);
+        await admin.from('bids').delete().eq('tender_id', tenderId);
+        await admin.from('tenders').delete().eq('id', tenderId);
       }
     }
   } catch (err) {

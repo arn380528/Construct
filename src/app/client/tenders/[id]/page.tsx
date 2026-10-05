@@ -12,6 +12,8 @@ import { MapPin, Calendar, IndianRupee } from 'lucide-react';
 import Link from 'next/link';
 import type { FormSchema } from '@/lib/forms/schema-types';
 import type { TenderStatus } from '@/types/database';
+import { EstimateDisplay } from '@/components/tender/EstimateDisplay';
+import { BidsPanel } from './BidsPanel';
 
 export default async function TenderDetailPage({
   params,
@@ -29,6 +31,24 @@ export default async function TenderDetailPage({
 
   if (error || !tender) {
     notFound();
+  }
+
+  const { data: estimate } = await supabase
+    .from('estimates')
+    .select('*')
+    .eq('tender_id', id)
+    .single();
+
+  let bids: any[] = [];
+  if (tender.status === 'published' || tender.status === 'awarded') {
+    const { data: bidsData } = await supabase
+      .from('bids')
+      .select(`
+        id, price, timeline_days, note, proposed_milestones, status,
+        contractor:profiles!bids_contractor_id_fkey(full_name, company_name, city, is_verified)
+      `)
+      .eq('tender_id', id);
+    if (bidsData) bids = bidsData;
   }
 
   const category = tender.categories as unknown as {
@@ -138,6 +158,24 @@ export default async function TenderDetailPage({
         </CardContent>
       </Card>
 
+      {/* Estimate */}
+      {estimate && estimate.line_items && (
+        <div>
+          <h2 className="text-lg font-semibold mb-4">AI Estimate</h2>
+          <EstimateDisplay estimate={estimate as any} />
+        </div>
+      )}
+
+      {/* Bids Panel */}
+      {(tender.status === 'published' || tender.status === 'awarded') && (
+        <BidsPanel
+          tenderId={tender.id}
+          bids={bids as any}
+          isAwarded={tender.status === 'awarded'}
+          estimateTotalMax={estimate?.total_max ?? null}
+        />
+      )}
+
       {/* Action bar */}
       <div className="flex gap-3 pt-4 border-t">
         {isDraft ? (
@@ -146,16 +184,9 @@ export default async function TenderDetailPage({
               href={`/client/tenders/${id}/edit`}
               className={cn(buttonVariants())}
             >
-              Edit
+              Edit & Generate Estimate
             </Link>
             <DeleteDraftButton tenderId={id} />
-            <button
-              type="button"
-              disabled
-              className={cn(buttonVariants({ variant: 'outline' }), 'opacity-60 cursor-not-allowed')}
-            >
-              Get AI estimate (Week 3)
-            </button>
           </>
         ) : (
           <p className="text-sm text-muted-foreground">

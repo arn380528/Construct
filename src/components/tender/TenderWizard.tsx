@@ -193,6 +193,7 @@ export function TenderWizard({
 
         {step === 3 && (
           <StepReview
+            tenderId={tenderId}
             schema={formSchema}
             categoryName={categoryName}
             formValues={{ ...formValues, details: (() => {

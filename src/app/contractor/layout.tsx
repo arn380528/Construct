@@ -6,8 +6,8 @@ import type { SidebarItem } from '@/components/layout/Sidebar';
 
 const contractorSidebarItems: SidebarItem[] = [
   { label: 'Dashboard', href: '/contractor', icon: 'dashboard' },
-  { label: 'Tender Feed', href: '/contractor/tenders', icon: 'tender-feed', disabled: true, weekTag: 'W4' },
-  { label: 'My Bids', href: '/contractor/bids', icon: 'my-bids', disabled: true, weekTag: 'W4' },
+  { label: 'Tender Feed', href: '/contractor/tenders', icon: 'tender-feed' },
+  { label: 'My Bids', href: '/contractor/bids', icon: 'my-bids' },
   { label: 'Messages', href: '/contractor/messages', icon: 'messages', disabled: true, weekTag: 'W5' },
   { label: 'Agreements', href: '/contractor/agreements', icon: 'agreements', disabled: true, weekTag: 'W5' },
   { label: 'Wallet', href: '/contractor/wallet', icon: 'wallet', disabled: true, weekTag: 'W6' },
