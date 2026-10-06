@@ -6,6 +6,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { createClient as createJSClient } from '@supabase/supabase-js';
 import { getGeminiClient, GEMINI_MODEL } from '@/lib/ai/gemini-client';
 import { GeminiEstimateResponseSchema, geminiResponseSchemaObject } from '@/lib/ai/estimate-schema';
 import { buildSystemPrompt, buildUserMessage } from '@/lib/ai/estimate-prompt';
@@ -23,14 +24,28 @@ interface ChatTurn {
 export async function POST(request: NextRequest) {
   try {
     // 1. Auth
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+    const authHeader = request.headers.get('Authorization');
+    let user;
+    let supabase;
 
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.replace('Bearer ', '');
+      supabase = createJSClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+      const { data, error: authError } = await supabase.auth.getUser(token);
+      user = data?.user;
+      if (authError || !user) {
+        return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+      }
+    } else {
+      supabase = await createClient();
+      const { data, error: authError } = await supabase.auth.getUser();
+      user = data?.user;
+      if (authError || !user) {
+        return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+      }
     }
 
     // 2. Parse body
