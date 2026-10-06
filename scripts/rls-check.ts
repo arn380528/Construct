@@ -586,6 +586,238 @@ async function main() {
         await admin.from('tenders').delete().eq('id', tenderId);
       }
     }
+
+    // =========== WEEK 5 CHECKS (Chat & Agreements) ===========
+    {
+      console.log('\n--- Running Week 5 Checks ---\n');
+      const caClient = await signedInClient(clientA.email, clientA.password);
+      const cbClient = await signedInClient(clientB.email, clientB.password);
+      const ccClient = await signedInClient(contractorC.email, contractorC.password);
+      
+      const { data: cats } = await admin.from('categories').select('id').limit(1);
+      const categoryId = cats?.[0]?.id;
+
+      if (categoryId) {
+        // Create tender and publish
+        const { data: tender } = await caClient.from('tenders').insert({
+          client_id: clientA.id,
+          category_id: categoryId,
+          title: 'Week 5 Test Tender',
+          status: 'published',
+        }).select().single();
+        const tenderId = tender!.id;
+
+        // Add contractor C bid
+        const { data: bidC } = await ccClient.from('bids').insert({
+          tender_id: tenderId,
+          contractor_id: contractorC.id,
+          price: 100000,
+          timeline_days: 30,
+          proposed_milestones: [{ title: 'All', percentage: 100 }],
+        }).select().single();
+        const bidCId = bidC!.id;
+
+        // Add contractor D bid
+        const contractorD = await createTestUser(`test-contractorD-${ts}-w5@example.com`, 'TestPass123!', 'contractor', 'Contractor D');
+        testUsers.push(contractorD);
+        const cdClient = await signedInClient(contractorD.email, contractorD.password);
+        
+        const { data: bidD } = await cdClient.from('bids').insert({
+          tender_id: tenderId,
+          contractor_id: contractorD.id,
+          price: 90000,
+          timeline_days: 20,
+          proposed_milestones: [{ title: 'Half', percentage: 50 }, { title: 'Half2', percentage: 50 }],
+        }).select().single();
+        const bidDId = bidD!.id;
+
+        // Messages check before award
+        const { error: msgErrBefore } = await ccClient.from('messages').insert({
+          bid_id: bidCId,
+          sender_id: contractorC.id,
+          body: 'Hello',
+        });
+        log('W5-1. Contractor C can send message for own bid before award (is_bid_participant)', !msgErrBefore, msgErrBefore?.message);
+
+        // Client A awards to Contractor C
+        await caClient.rpc('award_bid', { p_bid_id: bidCId });
+
+        // Check: Contractor D cannot send message to Contractor C's bid
+        const { error: msgErr2 } = await cdClient.from('messages').insert({
+          bid_id: bidCId,
+          sender_id: contractorD.id,
+          body: 'Hello',
+        });
+        log('W5-2. Contractor D cannot send message to Contractor C bid', !!msgErr2, msgErr2?.message);
+
+        // Check: Client B cannot send message to Contractor C's bid
+        const { error: msgErr3 } = await cbClient.from('messages').insert({
+          bid_id: bidCId,
+          sender_id: clientB.id,
+          body: 'Hello',
+        });
+        log('W5-3. Client B cannot send message to Client A tender bid', !!msgErr3, msgErr3?.message);
+
+        // Agreements check
+        const { data: agreement } = await admin.from('agreements').insert({
+          tender_id: tenderId,
+          bid_id: bidCId,
+          work_terms: 'Draft',
+          finance_terms: 'Draft',
+          total_amount: 100000,
+          status: 'draft',
+        }).select().single();
+        const agreementId = agreement!.id;
+
+        // Direct update should fail
+        const { error: agrUpdErr } = await caClient.from('agreements').update({ status: 'active' }).eq('id', agreementId);
+        log('W5-4. Direct update on agreements fails', !!agrUpdErr);
+
+        // Edit via RPC
+        const { error: editErr1 } = await cbClient.rpc('edit_agreement', {
+          p_agreement_id: agreementId, p_work_terms: 'A', p_finance_terms: 'B'
+        });
+        log('W5-5a. Non-participant cannot edit agreement', !!editErr1, editErr1?.message);
+
+        const { error: editErr2 } = await caClient.rpc('edit_agreement', {
+          p_agreement_id: agreementId, p_work_terms: 'A', p_finance_terms: 'B'
+        });
+        log('W5-5b. Client A can edit agreement', !editErr2, editErr2?.message);
+
+        // Accept via RPC
+        const { error: accErr1 } = await cbClient.rpc('accept_agreement', {
+          p_agreement_id: agreementId, p_full_name: 'Fake'
+        });
+        log('W5-6a. Non-participant cannot accept agreement', !!accErr1, accErr1?.message);
+
+        const { error: accErr2 } = await ccClient.rpc('accept_agreement', {
+          p_agreement_id: agreementId, p_full_name: 'Con C'
+        });
+        log('W5-6b. Contractor C can accept agreement', !accErr2, accErr2?.message);
+
+        const { data: checkAcc1 } = await admin.from('agreements').select('contractor_accepted_name').eq('id', agreementId).single();
+        log('W5-6c. Contractor acceptance recorded', checkAcc1?.contractor_accepted_name === 'Con C');
+
+        // Edit again, clears acceptance
+        await caClient.rpc('edit_agreement', {
+          p_agreement_id: agreementId, p_work_terms: 'A2', p_finance_terms: 'B2'
+        });
+        const { data: checkAcc2 } = await admin.from('agreements').select('contractor_accepted_name').eq('id', agreementId).single();
+        log('W5-7. Edit clears prior acceptances', checkAcc2?.contractor_accepted_name === null);
+
+        // Both accept -> active
+        await ccClient.rpc('accept_agreement', { p_agreement_id: agreementId, p_full_name: 'Con C' });
+        await caClient.rpc('accept_agreement', { p_agreement_id: agreementId, p_full_name: 'Cli A' });
+        
+        const { data: checkAct } = await admin.from('agreements').select('status').eq('id', agreementId).single();
+        log('W5-8. Both parties accept -> active', checkAct?.status === 'active');
+
+        // Storage checks
+        const dummyFile = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 0, 1, 0, 0, 5, 0, 1, 13, 10, 45, 180, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
+        const { error: storeErr1 } = await cdClient.storage.from('chat-attachments').upload(`${bidCId}/test.png`, dummyFile);
+        log('W5-9a. Contractor D cannot upload to Contractor C chat', !!storeErr1);
+
+        const { error: storeErr2 } = await ccClient.storage.from('chat-attachments').upload(`${bidCId}/test.png`, dummyFile);
+        log('W5-9b. Contractor C can upload to own chat', !storeErr2, storeErr2?.message);
+
+        // Cleanup
+        await admin.storage.from('chat-attachments').remove([`${bidCId}/test.png`]);
+        await admin.from('agreements').delete().eq('tender_id', tenderId);
+        await admin.from('messages').delete().eq('bid_id', bidCId);
+        await admin.from('milestones').delete().eq('tender_id', tenderId);
+        await admin.from('bids').delete().eq('tender_id', tenderId);
+        await admin.from('tenders').delete().eq('id', tenderId);
+      }
+    }
+    // =========== WEEK 6 CHECKS (Escrow & Milestones) ===========
+    {
+      console.log('\n--- Running Week 6 Checks ---\n');
+      const caClient = await signedInClient(clientA.email, clientA.password);
+      const cbClient = await signedInClient(clientB.email, clientB.password);
+      const ccClient = await signedInClient(contractorC.email, contractorC.password);
+      const cdClient = await signedInClient((testUsers.find(u => u.email.includes('contractorD')) || clientB).email, (testUsers.find(u => u.email.includes('contractorD')) || clientB).password);
+      
+      const { data: cats } = await admin.from('categories').select('id').limit(1);
+      const categoryId = cats?.[0]?.id;
+
+      if (categoryId) {
+        // Setup tender
+        const { data: tender } = await caClient.from('tenders').insert({
+          client_id: clientA.id, category_id: categoryId, title: 'Week 6 Tender', status: 'published',
+        }).select().single();
+        const tenderId = tender!.id;
+
+        // Bid and Award
+        const { data: bidC } = await ccClient.from('bids').insert({
+          tender_id: tenderId, contractor_id: contractorC.id, price: 5000, timeline_days: 10,
+        }).select().single();
+        
+        // This will create milestones
+        await admin.from('milestones').insert([
+          { tender_id: tenderId, seq: 1, title: 'M1', percentage: 50, amount: 2500, status: 'pending' },
+          { tender_id: tenderId, seq: 2, title: 'M2', percentage: 50, amount: 2500, status: 'pending' }
+        ]);
+        await admin.from('bids').update({ status: 'accepted' }).eq('id', bidC.id);
+        await admin.from('tenders').update({ status: 'awarded', awarded_bid_id: bidC.id }).eq('id', tenderId);
+        
+        const { data: milestones } = await admin.from('milestones').select('*').eq('tender_id', tenderId).order('seq');
+        const m1Id = milestones![0].id;
+        const m2Id = milestones![1].id;
+
+        // Add funds to Client A
+        const { error: fundErr } = await caClient.rpc('add_funds', { p_amount: 5000 });
+        log('W6-1. Client A adds funds successfully', !fundErr, fundErr?.message);
+
+        // Check: Non-client funding fails
+        const { error: fundErr2 } = await cbClient.rpc('fund_milestone', { p_milestone_id: m1Id });
+        log('W6-2a. Client B cannot fund Client A milestone', !!fundErr2, fundErr2?.message);
+
+        // Check: Out of order funding fails
+        const { error: fundErr3 } = await caClient.rpc('fund_milestone', { p_milestone_id: m2Id });
+        log('W6-2b. Out of order funding fails', !!fundErr3, fundErr3?.message);
+
+        // Check: Client A funds M1
+        const { error: fundErr4 } = await caClient.rpc('fund_milestone', { p_milestone_id: m1Id });
+        log('W6-3. Client A funds M1 successfully', !fundErr4, fundErr4?.message);
+
+        // Check: Contractor D (not accepted) submitting proof fails
+        const { error: subErr1 } = await cdClient.rpc('submit_milestone_proof', { p_milestone_id: m1Id, p_proof_paths: ['path1'] });
+        log('W6-4a. Unauthorized contractor submitting proof fails', !!subErr1, subErr1?.message);
+
+        // Check: Contractor C submits proof
+        const { error: subErr2 } = await ccClient.rpc('submit_milestone_proof', { p_milestone_id: m1Id, p_proof_paths: ['path1'] });
+        log('W6-4b. Contractor C submits proof successfully', !subErr2, subErr2?.message);
+
+        // Check: Reject by wrong client fails
+        const { error: rejErr1 } = await cbClient.rpc('reject_milestone', { p_milestone_id: m1Id, p_reason: 'Bad' });
+        log('W6-5a. Wrong client rejecting fails', !!rejErr1, rejErr1?.message);
+
+        // Check: Reject by Client A works
+        const { error: rejErr2 } = await caClient.rpc('reject_milestone', { p_milestone_id: m1Id, p_reason: 'Fix it' });
+        log('W6-5b. Client A rejects milestone successfully', !rejErr2, rejErr2?.message);
+
+        // Resubmit
+        await ccClient.rpc('submit_milestone_proof', { p_milestone_id: m1Id, p_proof_paths: ['path2'] });
+
+        // Approve
+        const { error: appErr1 } = await caClient.rpc('approve_milestone', { p_milestone_id: m1Id });
+        log('W6-6. Client A approves milestone', !appErr1, appErr1?.message);
+
+        // Verify ledger balance
+        const { data: entries } = await admin.from('ledger_entries').select('group_id, amount');
+        const groups: Record<string, number> = {};
+        entries?.forEach(e => {
+          groups[e.group_id] = (groups[e.group_id] || 0) + Number(e.amount);
+        });
+        const hasUnbalanced = Object.values(groups).some(v => Math.abs(v) > 0.01);
+        log('W6-7. Ledger always balances (sum of amounts per group = 0)', !hasUnbalanced);
+
+        // Cleanup
+        await admin.from('milestones').delete().eq('tender_id', tenderId);
+        await admin.from('bids').delete().eq('tender_id', tenderId);
+        await admin.from('tenders').delete().eq('id', tenderId);
+      }
+    }
   } catch (err) {
     console.error('\n💥 Unexpected error:', err);
   } finally {

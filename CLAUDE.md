@@ -26,6 +26,7 @@ Full product flow (Weeks 1–8):
 4. On the server always use `supabase.auth.getUser()` to identify the user, never `getSession()`.
 5. Use the **App Router**, server components by default, client components only when needed (forms, interactivity).
 6. Keep UI clean and simple: Tailwind + shadcn/ui, responsive, no custom design system.
+7. **Escrow/Ledger Rules:** All wallet and ledger writes MUST go through the five defined `SECURITY DEFINER` Postgres functions: `add_funds`, `fund_milestone`, `submit_milestone_proof`, `approve_milestone`, `reject_milestone`. No direct inserts are allowed.
 
 ## Project Structure
 

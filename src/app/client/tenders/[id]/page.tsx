@@ -14,6 +14,8 @@ import type { FormSchema } from '@/lib/forms/schema-types';
 import type { TenderStatus } from '@/types/database';
 import { EstimateDisplay } from '@/components/tender/EstimateDisplay';
 import { BidsPanel } from './BidsPanel';
+import { MessageSquare } from 'lucide-react';
+import { MilestoneTimeline } from '@/components/milestones/MilestoneTimeline';
 
 export default async function TenderDetailPage({
   params,
@@ -66,6 +68,41 @@ export default async function TenderDetailPage({
     if (urls) {
       for (const urlObj of urls) {
         if (urlObj.signedUrl) photoUrls.push(urlObj.signedUrl);
+      }
+    }
+  }
+
+  // Escrow / Milestones
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let milestones: any[] = [];
+  let walletBalance = 0;
+  const signedProofUrls: Record<string, string[]> = {};
+
+  const { data: agreement } = await supabase
+    .from('agreements')
+    .select('status')
+    .eq('tender_id', id)
+    .maybeSingle();
+
+  if (agreement?.status === 'active') {
+    const { data: mData } = await supabase.from('milestones').select('*').eq('tender_id', id);
+    if (mData) {
+      milestones = mData;
+      for (const m of milestones) {
+        if (m.proof_paths && m.proof_paths.length > 0) {
+          const { data: urls } = await supabase.storage.from('milestone-proofs').createSignedUrls(m.proof_paths, 3600);
+          if (urls) {
+            signedProofUrls[m.id] = urls.map(u => u.signedUrl).filter(Boolean) as string[];
+          }
+        }
+      }
+    }
+    const { data: uData } = await supabase.auth.getUser();
+    if (uData?.user) {
+      const { data: wallet } = await supabase.from('wallets').select('id').eq('user_id', uData.user.id).single();
+      if (wallet) {
+        const { data: balData } = await supabase.from('wallet_balances').select('balance').eq('wallet_id', wallet.id).single();
+        walletBalance = parseFloat(balData?.balance || '0');
       }
     }
   }
@@ -166,6 +203,17 @@ export default async function TenderDetailPage({
         </div>
       )}
 
+      {/* Milestones */}
+      {agreement?.status === 'active' && milestones.length > 0 && (
+        <MilestoneTimeline
+          milestones={milestones}
+          tenderId={id}
+          isContractor={false}
+          walletBalance={walletBalance}
+          signedProofUrls={signedProofUrls}
+        />
+      )}
+
       {/* Bids Panel */}
       {(tender.status === 'published' || tender.status === 'awarded') && (
         <BidsPanel
@@ -177,21 +225,29 @@ export default async function TenderDetailPage({
       )}
 
       {/* Action bar */}
-      <div className="flex gap-3 pt-4 border-t">
-        {isDraft ? (
-          <>
-            <Link
-              href={`/client/tenders/${id}/edit`}
-              className={cn(buttonVariants())}
-            >
-              Edit & Generate Estimate
-            </Link>
-            <DeleteDraftButton tenderId={id} />
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Editing is locked after publishing.
-          </p>
+      <div className="flex gap-3 pt-4 border-t items-center justify-between">
+        <div className="flex gap-3">
+          {isDraft ? (
+            <>
+              <Link
+                href={`/client/tenders/${id}/edit`}
+                className={cn(buttonVariants())}
+              >
+                Edit & Generate Estimate
+              </Link>
+              <DeleteDraftButton tenderId={id} />
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Editing is locked after publishing.
+            </p>
+          )}
+        </div>
+
+        {tender.status === 'awarded' && (
+          <Link href={`/client/tenders/${id}/chat`} className={buttonVariants({ variant: 'default', className: 'gap-2' })}>
+            <MessageSquare className="h-4 w-4" /> Message Contractor
+          </Link>
         )}
       </div>
     </div>

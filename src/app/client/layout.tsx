@@ -10,7 +10,7 @@ const clientSidebarItems: SidebarItem[] = [
   { label: 'My Tenders', href: '/client/tenders', icon: 'my-tenders' },
   { label: 'Messages', href: '/client/messages', icon: 'messages', disabled: true, weekTag: 'W5' },
   { label: 'Agreements', href: '/client/agreements', icon: 'agreements', disabled: true, weekTag: 'W5' },
-  { label: 'Wallet', href: '/client/wallet', icon: 'wallet', disabled: true, weekTag: 'W6' },
+  { label: 'Wallet', href: '/client/wallet', icon: 'wallet' },
 ];
 
 export default async function ClientLayout({

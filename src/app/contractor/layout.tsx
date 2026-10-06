@@ -10,7 +10,7 @@ const contractorSidebarItems: SidebarItem[] = [
   { label: 'My Bids', href: '/contractor/bids', icon: 'my-bids' },
   { label: 'Messages', href: '/contractor/messages', icon: 'messages', disabled: true, weekTag: 'W5' },
   { label: 'Agreements', href: '/contractor/agreements', icon: 'agreements', disabled: true, weekTag: 'W5' },
-  { label: 'Wallet', href: '/contractor/wallet', icon: 'wallet', disabled: true, weekTag: 'W6' },
+  { label: 'Wallet', href: '/contractor/wallet', icon: 'wallet' },
   { label: 'Verification', href: '/contractor/verification', icon: 'verification', disabled: true, weekTag: 'W7' },
 ];
 

@@ -4,11 +4,14 @@ import { DetailsSummary } from '@/components/tender/DetailsSummary';
 import { formatBudgetRange } from '@/lib/constants/format';
 import { TENDER_PHOTOS_BUCKET } from '@/lib/storage/tender-photos';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { MapPin, Calendar, IndianRupee } from 'lucide-react';
+import { MapPin, Calendar, IndianRupee, MessageSquare } from 'lucide-react';
 import type { FormSchema } from '@/lib/forms/schema-types';
+import { buttonVariants } from '@/components/ui/button';
+import Link from 'next/link';
 import { BidForm } from './BidForm';
 import { BidStatusBadge } from '@/components/tender/BidStatusBadge';
 import type { BidStatus } from '@/types/database';
+import { MilestoneTimeline } from '@/components/milestones/MilestoneTimeline';
 
 export default async function ContractorTenderDetailPage({
   params,
@@ -70,6 +73,44 @@ export default async function ContractorTenderDetailPage({
     }
   }
 
+  // 3. Fetch Milestones if Agreement is active
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let milestones: any[] = [];
+  let walletBalance = 0;
+  const signedProofUrls: Record<string, string[]> = {};
+  let agreementStatus = null;
+
+  if (bid?.status === 'accepted') {
+    const { data: agreement } = await supabase
+      .from('agreements')
+      .select('status')
+      .eq('tender_id', id)
+      .maybeSingle();
+    
+    agreementStatus = agreement?.status;
+
+    if (agreementStatus === 'active') {
+      const { data: mData } = await supabase.from('milestones').select('*').eq('tender_id', id);
+      if (mData) {
+        milestones = mData;
+        for (const m of milestones) {
+          if (m.proof_paths && m.proof_paths.length > 0) {
+            const { data: urls } = await supabase.storage.from('milestone-proofs').createSignedUrls(m.proof_paths, 3600);
+            if (urls) {
+              signedProofUrls[m.id] = urls.map(u => u.signedUrl).filter(Boolean) as string[];
+            }
+          }
+        }
+      }
+      
+      const { data: wallet } = await supabase.from('wallets').select('id').eq('user_id', user.id).single();
+      if (wallet) {
+        const { data: balData } = await supabase.from('wallet_balances').select('balance').eq('wallet_id', wallet.id).single();
+        walletBalance = parseFloat(balData?.balance || '0');
+      }
+    }
+  }
+
   const displayTitle = tender.title?.trim() || 'Untitled job';
 
   return (
@@ -87,8 +128,26 @@ export default async function ContractorTenderDetailPage({
             {bid.status === 'submitted' && <p className="text-sm text-muted-foreground">Waiting for client review.</p>}
             {bid.status === 'accepted' && <p className="text-sm text-green-700">Congratulations! The client has accepted your bid.</p>}
           </div>
-          <BidStatusBadge status={bid.status as BidStatus} />
+          <div className="flex flex-col items-end gap-2">
+            <BidStatusBadge status={bid.status as BidStatus} />
+            {bid.status === 'accepted' && (
+              <Link href={`/contractor/tenders/${id}/chat`} className={buttonVariants({ size: 'sm', variant: 'default', className: 'gap-2' })}>
+                <MessageSquare className="h-4 w-4" /> Message Client
+              </Link>
+            )}
+          </div>
         </div>
+      )}
+
+      {/* Milestones Timeline */}
+      {agreementStatus === 'active' && milestones.length > 0 && (
+        <MilestoneTimeline
+          milestones={milestones}
+          tenderId={id}
+          isContractor={true}
+          walletBalance={walletBalance}
+          signedProofUrls={signedProofUrls}
+        />
       )}
 
       {/* Header */}
@@ -219,6 +278,7 @@ export default async function ContractorTenderDetailPage({
               price: bid.price,
               timeline_days: bid.timeline_days,
               note: bid.note,
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
               proposed_milestones: bid.proposed_milestones as any,
               status: bid.status as BidStatus
             } : null}

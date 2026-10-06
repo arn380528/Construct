@@ -12,6 +12,8 @@ India's marketplace for construction services. Connect with verified contractors
 | Backend | Supabase (Auth, Postgres, RLS) via @supabase/supabase-js + @supabase/ssr |
 | Hosting | Vercel |
 
+> **Note on Payments:** The platform uses a *simulated* ledger system for escrow and milestone payments. No real money or payment gateways are integrated. All money movement is tracked via double-entry bookkeeping in the database.
+
 ## Local Setup
 
 1. Clone the repo:
@@ -45,6 +47,9 @@ Run these SQL files **in order** in the Supabase SQL Editor (or use `supabase db
 3. `supabase/migrations/0003_rls.sql` — Row Level Security policies
 4. `supabase/migrations/0004_category_forms.sql` — Form schemas for the 12 categories (Week 2)
 5. `supabase/migrations/0005_storage_tender_photos.sql` — Storage bucket and policies for tender photos (Week 2)
+6. `supabase/migrations/0006_to_0010_...sql` — Various bidding and agreement schemas
+7. `supabase/migrations/0011_milestone_proofs_bucket.sql` — Bucket for contractor photo proofs
+8. `supabase/migrations/0012_escrow_functions.sql` — Security definer functions for the simulated ledger
 
 Then run the seed:
 ```
