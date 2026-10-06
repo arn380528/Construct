@@ -35,7 +35,10 @@ export default async function ContractorTendersFeedPage({
       photos,
       created_at,
       categories(id, name, icon),
-      bids(id, contractor_id)
+      bids(id, contractor_id),
+      client:profiles!tenders_client_id_fkey(
+        reviews_received:reviews!reviews_reviewee_id_fkey(rating)
+      )
     `)
     .eq('status', 'published')
     .order('created_at', { ascending: false });
@@ -96,6 +99,12 @@ export default async function ContractorTendersFeedPage({
             const cat = tender.categories as any;
             const bids = tender.bids as any[];
             const myBid = bids.find((b) => b.contractor_id === user.id);
+            const client = tender.client as any;
+            const reviewsReceived = client?.reviews_received || [];
+            const reviewCount = reviewsReceived.length;
+            const avgRating = reviewCount > 0 
+              ? reviewsReceived.reduce((sum: number, r: any) => sum + r.rating, 0) / reviewCount 
+              : null;
 
             return (
               <TenderFeedCard
@@ -113,6 +122,8 @@ export default async function ContractorTendersFeedPage({
                 bidCount={bids.length}
                 hasMyBid={!!myBid}
                 createdAt={tender.created_at}
+                clientRating={avgRating}
+                clientReviewCount={reviewCount}
               />
             );
           })

@@ -4,6 +4,8 @@ import { formatCurrency } from '@/lib/escrow/format-currency';
 import { FundMilestoneDialog } from './FundMilestoneDialog';
 import { SubmitProofForm } from './SubmitProofForm';
 import { ApproveRejectPanel } from './ApproveRejectPanel';
+import { DisputeButton } from './DisputeButton';
+import { DisputeBanner } from './DisputeBanner';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CheckCircle2, Circle, Clock, Info } from 'lucide-react';
@@ -106,9 +108,17 @@ export function MilestoneTimeline({
                   </div>
                 )}
 
-                {/* Actions (only for the actionable milestone) */}
-                {isActionable && (
-                  <div className="mt-4">
+                <DisputeBanner 
+                  disputed={milestone.disputed} 
+                  disputeReason={milestone.dispute_reason} 
+                  disputeRaisedAt={milestone.dispute_raised_at} 
+                  disputeResolution={milestone.dispute_resolution} 
+                />
+
+                {/* Actions */}
+                <div className="mt-4 flex flex-col gap-2">
+                  {isActionable && (
+                    <div className="space-y-4">
                     {!isContractor && status === 'pending' && (
                       <FundMilestoneDialog
                         milestoneId={milestone.id}
@@ -143,7 +153,15 @@ export function MilestoneTimeline({
                       </p>
                     )}
                   </div>
-                )}
+                  )}
+                  
+                  {/* Dispute Action (Available on any milestone) */}
+                  {!milestone.disputed && !milestone.dispute_resolution && status !== 'pending' && (
+                    <div className="mt-2">
+                      <DisputeButton milestoneId={milestone.id} />
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}

@@ -42,14 +42,16 @@ export default async function ContractorMyBidsPage() {
         {!bids || bids.length === 0 ? (
           <div className="text-center py-12 border rounded-lg bg-muted/20 border-dashed">
             <Search className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-            <p className="text-muted-foreground font-medium">You haven't submitted any bids yet.</p>
+            <p className="text-muted-foreground font-medium">You haven&apos;t submitted any bids yet.</p>
             <Link href="/contractor/tenders" className="text-primary hover:underline text-sm mt-2 inline-block">
               Browse open tenders
             </Link>
           </div>
         ) : (
           bids.map((bid) => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const tender = bid.tenders as any;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const cat = tender?.categories as any;
             const timeAgo = formatDistanceToNow(new Date(bid.created_at), { addSuffix: true });
             

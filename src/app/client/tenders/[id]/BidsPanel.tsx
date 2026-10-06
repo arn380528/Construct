@@ -21,6 +21,8 @@ interface Bid {
     company_name: string | null;
     city: string | null;
     is_verified: boolean;
+    avgRating?: number | null;
+    reviewCount?: number;
   };
 }
 
@@ -139,6 +141,11 @@ export function BidsPanel({ tenderId, bids, isAwarded, estimateTotalMax }: BidsP
                       <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
                         <span className="flex items-center gap-1"><User className="h-3 w-3" /> {bid.contractor.full_name}</span>
                         {bid.contractor.city && <span>• {bid.contractor.city}</span>}
+                        {bid.contractor.avgRating !== undefined && bid.contractor.avgRating !== null && (
+                          <span className="flex items-center gap-1 ml-1 text-yellow-600 dark:text-yellow-500 font-medium">
+                            ★ {bid.contractor.avgRating.toFixed(1)} ({bid.contractor.reviewCount})
+                          </span>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className={`text-right text-sm tabular-nums ${priceColor}`}>

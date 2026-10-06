@@ -77,6 +77,7 @@ export default async function ContractorTenderDetailPage({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let milestones: any[] = [];
   let walletBalance = 0;
+  let hasReviewed = false;
   const signedProofUrls: Record<string, string[]> = {};
   let agreementStatus = null;
 
@@ -108,6 +109,11 @@ export default async function ContractorTenderDetailPage({
         const { data: balData } = await supabase.from('wallet_balances').select('balance').eq('wallet_id', wallet.id).single();
         walletBalance = parseFloat(balData?.balance || '0');
       }
+      
+      if (tender.status === 'completed') {
+        const { data: rev } = await supabase.from('reviews').select('id').eq('tender_id', tender.id).eq('reviewer_id', user.id).maybeSingle();
+        if (rev) hasReviewed = true;
+      }
     }
   }
 
@@ -115,6 +121,21 @@ export default async function ContractorTenderDetailPage({
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
+      {/* Review Prompt if Completed */}
+      {tender.status === 'completed' && !hasReviewed && (
+        <Card className="bg-primary/5 border-primary/20">
+          <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="font-semibold text-primary">Project Completed</h3>
+              <p className="text-sm text-muted-foreground">Please leave a review for the client.</p>
+            </div>
+            <Link href={`/contractor/tenders/${tender.id}/review`} className={buttonVariants({ variant: 'default' })}>
+              Leave a Review
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Bid Status Banner */}
       {bid && (
         <div className={`p-4 rounded-lg flex items-center justify-between border ${

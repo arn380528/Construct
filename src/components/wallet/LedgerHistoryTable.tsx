@@ -53,8 +53,8 @@ export async function LedgerHistoryTable() {
   }
 
   return (
-    <div className="rounded-md border mt-6 overflow-hidden">
-      <Table>
+    <div className="rounded-md border mt-6 overflow-x-auto">
+      <Table className="w-full">
         <TableHeader>
           <TableRow>
             <TableHead>Date</TableHead>

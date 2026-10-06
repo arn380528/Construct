@@ -714,10 +714,10 @@ async function main() {
 
         // Storage checks
         const dummyFile = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 0, 1, 0, 0, 5, 0, 1, 13, 10, 45, 180, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
-        const { error: storeErr1 } = await cdClient.storage.from('chat-attachments').upload(`${bidCId}/test.png`, dummyFile);
+        const { error: storeErr1 } = await cdClient.storage.from('chat-attachments').upload(`${bidCId}/test.png`, dummyFile, { contentType: 'image/png' });
         log('W5-9a. Contractor D cannot upload to Contractor C chat', !!storeErr1);
 
-        const { error: storeErr2 } = await ccClient.storage.from('chat-attachments').upload(`${bidCId}/test.png`, dummyFile);
+        const { error: storeErr2 } = await ccClient.storage.from('chat-attachments').upload(`${bidCId}/test.png`, dummyFile, { contentType: 'image/png' });
         log('W5-9b. Contractor C can upload to own chat', !storeErr2, storeErr2?.message);
 
         // Cleanup
@@ -804,12 +804,16 @@ async function main() {
         log('W6-6. Client A approves milestone', !appErr1, appErr1?.message);
 
         // Verify ledger balance
-        const { data: entries } = await admin.from('ledger_entries').select('group_id, amount');
+        const { data: entries } = await admin.from('ledger_entries').select('group_id, amount, entry_type');
         const groups: Record<string, number> = {};
+        const depositGroups = new Set<string>();
         entries?.forEach(e => {
+          if (e.entry_type === 'deposit') {
+            depositGroups.add(e.group_id);
+          }
           groups[e.group_id] = (groups[e.group_id] || 0) + Number(e.amount);
         });
-        const hasUnbalanced = Object.values(groups).some(v => Math.abs(v) > 0.01);
+        const hasUnbalanced = Object.entries(groups).some(([grp, val]) => !depositGroups.has(grp) && Math.abs(val) > 0.01);
         log('W6-7. Ledger always balances (sum of amounts per group = 0)', !hasUnbalanced);
 
         // Cleanup

@@ -47,7 +47,10 @@ export default async function TenderDetailPage({
       .from('bids')
       .select(`
         id, price, timeline_days, note, proposed_milestones, status,
-        contractor:profiles!bids_contractor_id_fkey(full_name, company_name, city, is_verified)
+        contractor:profiles!bids_contractor_id_fkey(
+          full_name, company_name, city, is_verified,
+          reviews_received:reviews!reviews_reviewee_id_fkey(rating)
+        )
       `)
       .eq('tender_id', id);
     if (bidsData) bids = bidsData;
@@ -76,6 +79,7 @@ export default async function TenderDetailPage({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let milestones: any[] = [];
   let walletBalance = 0;
+  let hasReviewed = false;
   const signedProofUrls: Record<string, string[]> = {};
 
   const { data: agreement } = await supabase
@@ -103,6 +107,11 @@ export default async function TenderDetailPage({
       if (wallet) {
         const { data: balData } = await supabase.from('wallet_balances').select('balance').eq('wallet_id', wallet.id).single();
         walletBalance = parseFloat(balData?.balance || '0');
+      }
+      
+      if (tender.status === 'completed') {
+        const { data: rev } = await supabase.from('reviews').select('id').eq('tender_id', tender.id).eq('reviewer_id', uData.user.id).maybeSingle();
+        if (rev) hasReviewed = true;
       }
     }
   }
@@ -218,13 +227,43 @@ export default async function TenderDetailPage({
       {(tender.status === 'published' || tender.status === 'awarded') && (
         <BidsPanel
           tenderId={tender.id}
-          bids={bids as any}
+          bids={bids.map(bid => {
+            const contractor = bid.contractor as any;
+            const reviewsReceived = contractor?.reviews_received || [];
+            const reviewCount = reviewsReceived.length;
+            const avgRating = reviewCount > 0 
+              ? reviewsReceived.reduce((sum: number, r: any) => sum + r.rating, 0) / reviewCount 
+              : null;
+            return {
+              ...bid,
+              contractor: {
+                ...contractor,
+                avgRating,
+                reviewCount
+              }
+            };
+          }) as any}
           isAwarded={tender.status === 'awarded'}
           estimateTotalMax={estimate?.total_max ?? null}
         />
       )}
 
       {/* Action bar */}
+      
+      {tender.status === 'completed' && !hasReviewed && (
+        <Card className="bg-primary/5 border-primary/20">
+          <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="font-semibold text-primary">Project Completed</h3>
+              <p className="text-sm text-muted-foreground">Please leave a review for the contractor.</p>
+            </div>
+            <Link href={`/client/tenders/${tender.id}/review`} className={cn(buttonVariants({ variant: 'default' }))}>
+              Leave a Review
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="flex gap-3 pt-4 border-t items-center justify-between">
         <div className="flex gap-3">
           {isDraft ? (

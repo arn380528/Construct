@@ -19,6 +19,8 @@ interface TenderFeedCardProps {
   bidCount: number;
   hasMyBid: boolean;
   createdAt: string;
+  clientRating?: number | null;
+  clientReviewCount?: number;
 }
 
 export function TenderFeedCard({
@@ -35,6 +37,8 @@ export function TenderFeedCard({
   bidCount,
   hasMyBid,
   createdAt,
+  clientRating,
+  clientReviewCount = 0,
 }: TenderFeedCardProps) {
   const displayTitle = title.trim() || 'Untitled job';
   const timeAgo = formatDistanceToNow(new Date(createdAt), { addSuffix: true });
@@ -56,7 +60,13 @@ export function TenderFeedCard({
               <h3 className="text-lg font-semibold group-hover:text-primary transition-colors">{displayTitle}</h3>
             </div>
             <div className="text-right shrink-0">
-              <span className="text-xs text-muted-foreground">{timeAgo}</span>
+              <span className="text-xs text-muted-foreground block mb-2">{timeAgo}</span>
+              {clientRating !== undefined && clientRating !== null && (
+                <div className="flex items-center justify-end gap-1 text-sm">
+                  <span className="text-yellow-500 font-medium">★ {clientRating.toFixed(1)}</span>
+                  <span className="text-muted-foreground text-xs">({clientReviewCount})</span>
+                </div>
+              )}
             </div>
           </div>
 
