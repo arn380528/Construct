@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { Link, router } from 'expo-router';
 import { supabase } from '../../lib/supabase/client';
+import Toast from 'react-native-toast-message';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -12,7 +13,7 @@ export default function Login() {
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      Alert.alert('Error', error.message);
+      Toast.show({ type: 'error', text1: 'Error', text2: error.message });
     } else {
       router.replace('/');
     }
@@ -20,7 +21,10 @@ export default function Login() {
   }
 
   return (
-    <View className="flex-1 justify-center p-6 bg-background">
+    <KeyboardAvoidingView 
+      className="flex-1 justify-center p-6 bg-background"
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <Text className="text-3xl font-bold mb-6 text-foreground text-center">Construct</Text>
       <View className="gap-4">
         <TextInput
@@ -58,6 +62,6 @@ export default function Login() {
           </TouchableOpacity>
         </Link>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }

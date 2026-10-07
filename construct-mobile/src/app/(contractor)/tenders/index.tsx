@@ -1,9 +1,10 @@
 import { View, Text, FlatList, ActivityIndicator } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase/client';
 import { TenderCard } from '../../../components/tender/TenderCard';
 
 export default function ContractorFeed() {
+  const queryClient = useQueryClient();
   const { data: tenders, isLoading } = useQuery({
     queryKey: ['contractor_feed'],
     queryFn: async () => {
@@ -34,6 +35,10 @@ export default function ContractorFeed() {
           data={tenders}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          refreshing={isLoading}
+          onRefresh={() => {
+            queryClient.invalidateQueries({ queryKey: ['contractor_feed'] });
+          }}
           renderItem={({ item }) => (
             <TenderCard
               id={item.id}

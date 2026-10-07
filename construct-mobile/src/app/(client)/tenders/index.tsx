@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, FlatList, ActivityIndicator } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase/client';
 import { TenderCard } from '../../../components/tender/TenderCard';
 import { Link } from 'expo-router';
@@ -17,6 +17,7 @@ const STATUS_FILTERS = [
 
 export default function MyTenders() {
   const [status, setStatus] = useState('all');
+  const queryClient = useQueryClient();
 
   const { data: tenders, isLoading } = useQuery({
     queryKey: ['tenders', status],
@@ -85,6 +86,10 @@ export default function MyTenders() {
           data={tenders}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          refreshing={isLoading}
+          onRefresh={() => {
+            queryClient.invalidateQueries({ queryKey: ['tenders', status] });
+          }}
           renderItem={({ item }) => (
             <TenderCard
               id={item.id}

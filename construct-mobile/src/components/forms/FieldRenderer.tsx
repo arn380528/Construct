@@ -10,12 +10,12 @@ interface FieldRendererProps {
 }
 
 export function FieldRenderer({ field, control }: FieldRendererProps) {
-  const isVisible = (field.dependsOn) ? (() => {
+  const isVisible = (field.showIf) ? (() => {
     const dependentValue = useWatch({
       control,
-      name: field.dependsOn.field,
+      name: field.showIf.key,
     });
-    return dependentValue === field.dependsOn.value;
+    return dependentValue === field.showIf.equals;
   })() : true;
 
   if (!isVisible) return null;
@@ -23,13 +23,13 @@ export function FieldRenderer({ field, control }: FieldRendererProps) {
   return (
     <View className="mb-4">
       <Text className="text-foreground font-medium mb-1">{field.label}</Text>
-      {field.description && (
-        <Text className="text-muted-foreground text-sm mb-2">{field.description}</Text>
+      {field.help && (
+        <Text className="text-muted-foreground text-sm mb-2">{field.help}</Text>
       )}
 
       <Controller
         control={control}
-        name={field.id}
+        name={field.key}
         render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => {
           let inputContent;
 

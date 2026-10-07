@@ -5,7 +5,7 @@ import { useSession } from './useSession';
 export function useProfile() {
   const { data: session } = useSession();
 
-  return useQuery({
+  const query = useQuery({
     queryKey: ['profile', session?.user.id],
     queryFn: async () => {
       if (!session?.user.id) return null;
@@ -21,4 +21,9 @@ export function useProfile() {
     },
     enabled: !!session?.user.id,
   });
+
+  return {
+    ...query,
+    profile: query.data,
+  };
 }

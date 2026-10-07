@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
@@ -9,6 +9,7 @@ import { DynamicForm } from '../../../../components/forms/DynamicForm';
 import { FormSchema } from '../../../../lib/forms/schema-types';
 import * as ImagePicker from 'expo-image-picker';
 import { decode } from 'base64-arraybuffer';
+import Toast from 'react-native-toast-message';
 
 export default function TenderWizard() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -81,12 +82,12 @@ export default function TenderWizard() {
         contentType: 'image/jpeg',
       });
       if (error) {
-        Alert.alert('Upload Error', error.message);
+        Toast.show({ type: 'error', text1: 'Upload Error', text2: error.message });
       } else {
         const newPhotos = [...(tender.photos || []), path];
         await updateTenderPhotos(id!, newPhotos);
         // We'd ideally refetch or update state
-        Alert.alert('Success', 'Photo uploaded (reload to see it, simplified for proto)');
+        Toast.show({ type: 'success', text1: 'Success', text2: 'Photo uploaded (reload to see it, simplified for proto)' });
       }
       setSaving(false);
     }
@@ -96,7 +97,7 @@ export default function TenderWizard() {
     setSaving(true);
     const result = await saveTenderDraft(id!, data);
     if (!result.ok) {
-      Alert.alert('Error', result.error);
+      Toast.show({ type: 'error', text1: 'Error', text2: result.error });
       setSaving(false);
       return;
     }
@@ -115,20 +116,23 @@ export default function TenderWizard() {
       if (aiData.estimate_range) {
         const pubResult = await publishTender(id!, aiData.estimate_range);
         if (pubResult.ok) {
-          Alert.alert('Success', 'Tender published with AI estimate!');
+          Toast.show({ type: 'success', text1: 'Success', text2: 'Tender published with AI estimate!' });
           router.replace(`/(client)/tenders/${id}`);
           return;
         }
       }
     } catch(e: any) {
-      Alert.alert('Warning', 'Published, but AI estimate failed: ' + e.message);
+      Toast.show({ type: 'info', text1: 'Warning', text2: 'Published, but AI estimate failed: ' + e.message });
     }
     
     setSaving(false);
   };
 
   return (
-    <View className="flex-1 bg-background">
+    <KeyboardAvoidingView 
+      className="flex-1 bg-background"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <View className="px-4 py-3 border-b border-border flex-row items-center justify-between">
         <Text className="text-lg font-bold text-foreground">Step {step} of 4</Text>
         <Text className="text-muted-foreground">{category?.name}</Text>
@@ -241,6 +245,6 @@ export default function TenderWizard() {
           </TouchableOpacity>
         )}
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }

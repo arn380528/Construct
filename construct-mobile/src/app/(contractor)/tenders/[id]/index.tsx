@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, ScrollView, TextInput, TouchableOpacity, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { supabase } from '../../../../lib/supabase/client';
 import { submitBid } from '../../../../lib/data/bids';
+import Toast from 'react-native-toast-message';
 
 export default function ContractorTenderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -52,11 +53,11 @@ export default function ContractorTenderDetail() {
       await submitBid(id!, amount, milestones);
     },
     onSuccess: () => {
-      Alert.alert('Success', 'Bid submitted successfully');
+      Toast.show({ type: 'success', text1: 'Success', text2: 'Bid submitted successfully' });
       router.back();
     },
     onError: (error: any) => {
-      Alert.alert('Error', error.message);
+      Toast.show({ type: 'error', text1: 'Error', text2: error.message });
     }
   });
 
@@ -64,7 +65,11 @@ export default function ContractorTenderDetail() {
   if (!tender) return <View className="flex-1 justify-center items-center"><Text>Not found</Text></View>;
 
   return (
-    <ScrollView className="flex-1 bg-background p-4">
+    <KeyboardAvoidingView 
+      className="flex-1 bg-background"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView className="flex-1 p-4">
       <Text className="text-2xl font-bold text-foreground">{tender.title || 'Untitled'}</Text>
       <Text className="text-muted-foreground mb-4">{(tender.categories as any)?.name}</Text>
 
@@ -108,6 +113,7 @@ export default function ContractorTenderDetail() {
           <Text className="text-muted-foreground text-center">Tender is no longer open for bidding.</Text>
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }

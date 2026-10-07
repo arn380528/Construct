@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { Link, router } from 'expo-router';
 import { supabase } from '../../lib/supabase/client';
+import Toast from 'react-native-toast-message';
 
 export default function Signup() {
   const [name, setName] = useState('');
@@ -12,7 +13,7 @@ export default function Signup() {
 
   async function handleSignup() {
     if (!name || !email || !password) {
-      Alert.alert('Error', 'Please fill all fields');
+      Toast.show({ type: 'error', text1: 'Error', text2: 'Please fill all fields' });
       return;
     }
     setLoading(true);
@@ -28,16 +29,19 @@ export default function Signup() {
     });
 
     if (error) {
-      Alert.alert('Error', error.message);
+      Toast.show({ type: 'error', text1: 'Error', text2: error.message });
     } else {
-      Alert.alert('Success', 'Account created! Logging in...');
+      Toast.show({ type: 'success', text1: 'Success', text2: 'Account created! Logging in...' });
       router.replace('/');
     }
     setLoading(false);
   }
 
   return (
-    <View className="flex-1 justify-center p-6 bg-background">
+    <KeyboardAvoidingView 
+      className="flex-1 justify-center p-6 bg-background"
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <Text className="text-3xl font-bold mb-6 text-foreground text-center">Create Account</Text>
       
       <View className="flex-row gap-4 mb-6">
@@ -99,6 +103,6 @@ export default function Signup() {
           </TouchableOpacity>
         </Link>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }

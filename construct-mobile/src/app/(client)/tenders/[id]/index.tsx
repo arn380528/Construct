@@ -3,6 +3,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../../lib/supabase/client';
 import { awardBid } from '../../../../lib/data/bids';
+import Toast from 'react-native-toast-message';
 
 export default function TenderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -38,11 +39,11 @@ export default function TenderDetail() {
   const awardMutation = useMutation({
     mutationFn: async (bidId: string) => awardBid(id!, bidId),
     onSuccess: () => {
-      Alert.alert('Success', 'Bid awarded successfully');
+      Toast.show({ type: 'success', text1: 'Success', text2: 'Bid awarded successfully' });
       queryClient.invalidateQueries({ queryKey: ['tender', id] });
       queryClient.invalidateQueries({ queryKey: ['tenders', id, 'bids'] });
     },
-    onError: (error: any) => Alert.alert('Error', error.message)
+    onError: (error: any) => Toast.show({ type: 'error', text1: 'Error', text2: error.message })
   });
 
   if (isLoading) return <View className="flex-1 justify-center items-center"><ActivityIndicator size="large" /></View>;

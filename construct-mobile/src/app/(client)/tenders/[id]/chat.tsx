@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../../lib/supabase/client';
 import { sendEstimateMessage } from '../../../../lib/api/estimate-chat';
 import { Send } from 'lucide-react-native';
+import Toast from 'react-native-toast-message';
 
 export default function EstimateChat() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,7 +35,7 @@ export default function EstimateChat() {
       setInput('');
     },
     onError: (error: any) => {
-      Alert.alert('Error', error.message);
+      Toast.show({ type: 'error', text1: 'Error', text2: error.message });
     }
   });
 

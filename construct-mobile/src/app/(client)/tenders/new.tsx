@@ -5,6 +5,7 @@ import { createDraftTender } from '../../../lib/data/tenders';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react-native';
+import Toast from 'react-native-toast-message';
 
 export default function NewTender() {
   const [creating, setCreating] = useState(false);
@@ -28,7 +29,7 @@ export default function NewTender() {
     if (result.ok) {
       router.replace(`/(client)/tenders/${result.id}/edit`);
     } else {
-      Alert.alert('Error', result.error);
+      Toast.show({ type: 'error', text1: 'Error', text2: result.error });
       setCreating(false);
     }
   }

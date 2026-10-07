@@ -13,7 +13,7 @@ export function DynamicForm({ schema, control }: DynamicFormProps) {
   return (
     <View>
       {schema.fields.map((field) => (
-        <FieldRenderer key={field.id} field={field} control={control} />
+        <FieldRenderer key={field.key} field={field} control={control} />
       ))}
     </View>
   );

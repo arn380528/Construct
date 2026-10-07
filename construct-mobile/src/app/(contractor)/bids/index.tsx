@@ -1,9 +1,10 @@
 import { View, Text, FlatList, ActivityIndicator, TouchableOpacity } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase/client';
 import { Link } from 'expo-router';
 
 export default function MyBids() {
+  const queryClient = useQueryClient();
   const { data: bids, isLoading } = useQuery({
     queryKey: ['my_bids'],
     queryFn: async () => {
@@ -35,6 +36,10 @@ export default function MyBids() {
           data={bids}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          refreshing={isLoading}
+          onRefresh={() => {
+            queryClient.invalidateQueries({ queryKey: ['my_bids'] });
+          }}
           renderItem={({ item }) => {
             const tender = item.tender as any;
             return (
