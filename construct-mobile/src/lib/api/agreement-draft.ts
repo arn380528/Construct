@@ -1,4 +1,5 @@
 import { supabase } from '../supabase/client';
+import { getApiBaseUrl } from './config';
 
 export async function generateAgreementDraft(tenderId: string) {
   const { data: session } = await supabase.auth.getSession();
@@ -6,7 +7,7 @@ export async function generateAgreementDraft(tenderId: string) {
   
   if (!token) throw new Error('Not authenticated');
 
-  const apiUrl = process.env.EXPO_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const apiUrl = getApiBaseUrl();
   
   const response = await fetch(`${apiUrl}/api/agreement-draft`, {
     method: 'POST',

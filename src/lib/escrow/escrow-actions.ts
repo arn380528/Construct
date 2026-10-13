@@ -4,6 +4,10 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 
 export async function addFunds(amount: number) {
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, error: 'Amount must be a positive number' };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.rpc('add_funds', {
     p_amount: amount,
@@ -36,6 +40,15 @@ export async function fundMilestone(milestoneId: string) {
 }
 
 export async function submitMilestoneProof(milestoneId: string, proofPaths: string[]) {
+  if (!Array.isArray(proofPaths) || proofPaths.length === 0 || proofPaths.length > 10) {
+    return { ok: false, error: 'Provide between 1 and 10 proof photos' };
+  }
+  for (const p of proofPaths) {
+    if (typeof p !== 'string' || p.includes('..') || !p.trim()) {
+      return { ok: false, error: 'Invalid proof path provided' };
+    }
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.rpc('submit_milestone_proof', {
     p_milestone_id: milestoneId,
@@ -69,10 +82,14 @@ export async function approveMilestone(milestoneId: string) {
 }
 
 export async function rejectMilestone(milestoneId: string, reason: string) {
+  if (typeof reason !== 'string' || !reason.trim()) {
+    return { ok: false, error: 'A rejection reason is required' };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.rpc('reject_milestone', {
     p_milestone_id: milestoneId,
-    p_reason: reason,
+    p_reason: reason.trim(),
   });
 
   if (error) {

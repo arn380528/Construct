@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createJSClient } from '@supabase/supabase-js';
-import { getGeminiClient, GEMINI_MODEL } from '@/lib/ai/gemini-client';
+import { getGeminiClient, GEMINI_MODEL, GEMINI_FALLBACK_MODELS } from '@/lib/ai/gemini-client';
 import { GeminiEstimateResponseSchema, geminiResponseSchemaObject } from '@/lib/ai/estimate-schema';
 import { buildSystemPrompt, buildUserMessage } from '@/lib/ai/estimate-prompt';
 import { getRateRowsForCategory, validateLineItems } from '@/lib/ai/rate-lookup';
@@ -21,6 +21,17 @@ interface ChatTurn {
   content: string;
 }
 
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    },
+  });
+}
+
 export async function POST(request: NextRequest) {
   try {
     // 1. Auth
@@ -32,7 +43,14 @@ export async function POST(request: NextRequest) {
       const token = authHeader.replace('Bearer ', '');
       supabase = createJSClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        {
+          global: {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        }
       );
       const { data, error: authError } = await supabase.auth.getUser(token);
       user = data?.user;
@@ -51,7 +69,15 @@ export async function POST(request: NextRequest) {
     // 2. Parse body
     const body = await request.json();
     const tenderId = body.tenderId as string;
-    const userMessage = body.userMessage as string | undefined;
+    let userMessage = body.userMessage as string | undefined;
+
+    // Support mobile / chat payloads formatted as message or messages array
+    if (!userMessage && typeof body.message === 'string') {
+      userMessage = body.message;
+    } else if (!userMessage && Array.isArray(body.messages) && body.messages.length > 0) {
+      const last = body.messages[body.messages.length - 1];
+      userMessage = typeof last === 'string' ? last : (last?.content || undefined);
+    }
 
     if (!tenderId) {
       return NextResponse.json({ error: 'tenderId is required' }, { status: 400 });
@@ -127,45 +153,48 @@ export async function POST(request: NextRequest) {
     );
     const userMsg = buildUserMessage(userMessage);
 
-    // 7. Call Gemini
+    // 7. Call Gemini with model fallbacks
     const client = getGeminiClient();
+    const modelsToTry = [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS];
 
     let geminiResponse;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const response = await client.models.generateContent({
-          model: GEMINI_MODEL,
-          contents: userMsg,
-          config: {
-            systemInstruction: attempt === 0
-              ? systemPrompt
-              : systemPrompt + '\n\nIMPORTANT: Return ONLY valid JSON matching the schema. No markdown, no code fences.',
-            responseMimeType: 'application/json',
-            responseSchema: geminiResponseSchemaObject,
-          },
-        });
+    let lastError: unknown = null;
 
-        const text = response.text ?? '';
-        const parsed = JSON.parse(text);
-        geminiResponse = GeminiEstimateResponseSchema.safeParse(parsed);
+    for (const modelName of modelsToTry) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await client.models.generateContent({
+            model: modelName,
+            contents: userMsg,
+            config: {
+              systemInstruction: attempt === 0
+                ? systemPrompt
+                : systemPrompt + '\n\nIMPORTANT: Return ONLY valid JSON matching the schema. No markdown, no code fences.',
+              responseMimeType: 'application/json',
+              responseSchema: geminiResponseSchemaObject,
+            },
+          });
 
-        if (geminiResponse.success) break;
+          const text = response.text ?? '';
+          const parsed = JSON.parse(text);
+          geminiResponse = GeminiEstimateResponseSchema.safeParse(parsed);
 
-        console.warn(`Gemini response parse failed (attempt ${attempt + 1}):`, geminiResponse.error.issues);
-      } catch (err) {
-        console.error(`Gemini call failed (attempt ${attempt + 1}):`, err);
-        if (attempt === 1) {
-          return NextResponse.json(
-            { error: 'Estimate assistant is temporarily unavailable. Please try again later.' },
-            { status: 502 }
-          );
+          if (geminiResponse.success) break;
+
+          console.warn(`Gemini response parse failed (${modelName}, attempt ${attempt + 1}):`, geminiResponse.error.issues);
+        } catch (err) {
+          lastError = err;
+          console.error(`Gemini call failed (${modelName}, attempt ${attempt + 1}):`, err);
         }
       }
+
+      if (geminiResponse?.success) break;
     }
 
     if (!geminiResponse?.success) {
+      console.error('All Gemini attempts failed. Last error:', lastError);
       return NextResponse.json(
-        { error: 'Failed to get a valid response from the estimate assistant. Please try again.' },
+        { error: 'Estimate assistant is temporarily unavailable. Please try again later.' },
         { status: 502 }
       );
     }
@@ -259,6 +288,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       status: 'ready',
+      estimate_range: [computed.totalMin, computed.totalMax],
       estimate: {
         lineItems: computed.lineItems,
         subtotalMin: computed.subtotalMin,

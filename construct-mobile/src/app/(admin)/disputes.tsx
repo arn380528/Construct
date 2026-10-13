@@ -13,22 +13,25 @@ export default function AdminDisputes() {
 
   const fetchDisputes = async () => {
     setIsLoading(true);
-    // Note: Assuming a 'disputes' table or fetching tenders with 'disputed' status
-    // For now, let's fetch tenders that are in dispute
-    const { data } = await supabase
-      .from('tenders')
-      .select('*, client:profiles!tenders_client_id_fkey(full_name)')
-      .eq('status', 'disputed');
+    // Fetch milestones in dispute
+    const { data, error } = await supabase
+      .from('milestones')
+      .select('*, tenders(title, client:profiles!tenders_client_id_fkey(full_name))')
+      .eq('disputed', true)
+      .order('dispute_raised_at', { ascending: false });
     
+    if (error) {
+      console.error('Error fetching disputes:', error);
+    }
     setDisputes(data || []);
     setIsLoading(false);
   };
 
-  const handleResolve = async (tenderId: string, resolution: string) => {
+  const handleResolve = async (milestoneId: string, resolution: string) => {
     try {
       const { error } = await supabase.rpc('resolve_dispute', { 
-        p_tender_id: tenderId,
-        p_resolution_details: resolution 
+        p_milestone_id: milestoneId,
+        p_resolution: resolution 
       });
       if (error) throw error;
       
@@ -55,8 +58,10 @@ export default function AdminDisputes() {
           onRefresh={fetchDisputes}
           renderItem={({ item }) => (
             <View className="bg-card p-4 rounded-xl shadow-sm mb-4">
-              <Text className="text-lg font-bold text-foreground">{item.title}</Text>
-              <Text className="text-muted-foreground mb-4">Client: {item.client?.full_name}</Text>
+              <Text className="text-lg font-bold text-foreground">{item.tenders?.title || item.title}</Text>
+              <Text className="text-sm font-semibold text-primary">Milestone: {item.title}</Text>
+              <Text className="text-muted-foreground mt-1">Client: {item.tenders?.client?.full_name}</Text>
+              <Text className="text-sm text-foreground bg-muted p-2 rounded my-2">Reason: {item.dispute_reason}</Text>
               
               <View className="flex-row gap-2">
                 <TouchableOpacity 

@@ -16,11 +16,21 @@ export function CredentialUploadForm({ hasIdProof }: { hasIdProof: boolean }) {
   const [isUploading, setIsUploading] = useState(false);
   const supabase = createClient();
 
+  const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
+  const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'pdf'];
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const f = e.target.files[0];
+      const ext = f.name.split('.').pop()?.toLowerCase();
+      if (!ALLOWED_MIME_TYPES.includes(f.type) && (!ext || !ALLOWED_EXTENSIONS.includes(ext))) {
+        toast.error('Only JPEG, PNG, and PDF files are allowed');
+        e.target.value = '';
+        return;
+      }
       if (f.size > 10 * 1024 * 1024) {
         toast.error('File size must be under 10MB');
+        e.target.value = '';
         return;
       }
       setFile(f);
@@ -69,7 +79,7 @@ export function CredentialUploadForm({ hasIdProof }: { hasIdProof: boolean }) {
       <CardContent className="pt-6 space-y-4">
         <div className="space-y-2">
           <Label>Document Type</Label>
-          <Select value={type} onValueChange={setType}>
+          <Select value={type} onValueChange={(val) => { if (val) setType(val); }}>
             <SelectTrigger>
               <SelectValue placeholder="Select type" />
             </SelectTrigger>

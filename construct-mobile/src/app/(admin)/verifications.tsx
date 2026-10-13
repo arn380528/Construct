@@ -13,22 +13,26 @@ export default function AdminVerifications() {
 
   const fetchQueue = async () => {
     setIsLoading(true);
-    // Find contractors with pending verification
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('role', 'contractor')
-      .eq('verification_status', 'pending');
+    // Find credentials with pending review
+    const { data, error } = await supabase
+      .from('credentials')
+      .select('*, contractor:profiles!credentials_contractor_id_fkey(full_name, company_name)')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false });
     
+    if (error) {
+      console.error('Error fetching credentials:', error);
+    }
     setQueue(data || []);
     setIsLoading(false);
   };
 
-  const handleReview = async (contractorId: string, action: 'approved' | 'rejected') => {
+  const handleReview = async (credentialId: string, action: 'approved' | 'rejected') => {
     try {
       const { error } = await supabase.rpc('review_credential', { 
-        p_contractor_id: contractorId,
-        p_status: action 
+        p_credential_id: credentialId,
+        p_approve: action === 'approved',
+        p_rejection_reason: action === 'rejected' ? 'Document rejected by admin review' : null,
       });
       if (error) throw error;
       
@@ -55,8 +59,18 @@ export default function AdminVerifications() {
           onRefresh={fetchQueue}
           renderItem={({ item }) => (
             <View className="bg-card p-4 rounded-xl shadow-sm mb-4">
-              <Text className="text-lg font-bold text-foreground">{item.full_name}</Text>
-              <Text className="text-muted-foreground mb-4">{item.company_name}</Text>
+              <Text className="text-lg font-bold text-foreground">
+                {item.contractor?.full_name || 'Contractor'}
+              </Text>
+              {item.contractor?.company_name && (
+                <Text className="text-muted-foreground">{item.contractor.company_name}</Text>
+              )}
+              <Text className="text-sm font-semibold text-primary mt-1">
+                Type: {item.type?.replace('_', ' ').toUpperCase()}
+              </Text>
+              <Text className="text-xs text-muted-foreground mb-4">
+                Path: {item.file_path}
+              </Text>
               
               <View className="flex-row gap-2">
                 <TouchableOpacity 

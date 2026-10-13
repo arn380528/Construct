@@ -669,9 +669,13 @@ async function main() {
         }).select().single();
         const agreementId = agreement!.id;
 
-        // Direct update should fail
-        const { error: agrUpdErr } = await caClient.from('agreements').update({ status: 'active' }).eq('id', agreementId);
-        log('W5-4. Direct update on agreements fails', !!agrUpdErr);
+        // Direct update should fail (blocked by RLS, 0 rows returned or error)
+        const { data: agrUpd, error: agrUpdErr } = await caClient
+          .from('agreements')
+          .update({ status: 'active' })
+          .eq('id', agreementId)
+          .select();
+        log('W5-4. Direct update on agreements fails', (agrUpd?.length ?? 0) === 0 || !!agrUpdErr);
 
         // Edit via RPC
         const { error: editErr1 } = await cbClient.rpc('edit_agreement', {

@@ -5,6 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { supabase } from '../../../../lib/supabase/client';
 import { generateAgreementDraft } from '../../../../lib/api/agreement-draft';
+import { getApiBaseUrl } from '../../../../lib/api/config';
 import { useProfile } from '../../../../lib/auth/useProfile';
 import Toast from 'react-native-toast-message';
 
@@ -63,7 +64,10 @@ export default function ClientAgreement() {
   const handleAccept = async () => {
     if (!agreement) return;
     try {
-      const { error } = await supabase.rpc('accept_agreement', { p_agreement_id: agreement.id });
+      const { error } = await supabase.rpc('accept_agreement', { 
+        p_agreement_id: agreement.id,
+        p_full_name: profile?.full_name || 'Client'
+      });
       if (error) throw error;
       Toast.show({ type: 'success', text1: 'Success', text2: 'Agreement accepted' });
       fetchData();
@@ -75,27 +79,13 @@ export default function ClientAgreement() {
   const downloadAndViewPDF = async () => {
     if (!agreement) return;
     try {
-      // Create a signed URL for the PDF in the agreements bucket
+      const pdfPath = agreement.pdf_path || `${agreement.bid_id}/${agreement.id}.pdf`;
       const { data, error } = await supabase.storage
-        .from('agreements')
-        .createSignedUrl(`agreement_${agreement.id}.pdf`, 60);
+        .from('agreement-pdfs')
+        .createSignedUrl(pdfPath, 60);
         
-      if (error || !data) {
-        // If not found in storage, fallback to the API route that might generate it
-        const apiUrl = process.env.EXPO_PUBLIC_SITE_URL || 'http://localhost:3000';
-        const { data: session } = await supabase.auth.getSession();
-        const token = session.session?.access_token;
-        
-        const fileUri = `${FileSystem.documentDirectory}agreement_${agreement.id}.pdf`;
-        const { uri } = await FileSystem.downloadAsync(`${apiUrl}/api/tenders/${id}/agreement/pdf`, fileUri, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(uri);
-        } else {
-          Toast.show({ type: 'error', text1: 'Error', text2: 'Sharing not available' });
-        }
+      if (error || !data?.signedUrl) {
+        Toast.show({ type: 'error', text1: 'Notice', text2: 'PDF is being generated. Please try again shortly.' });
         return;
       }
       
@@ -105,7 +95,7 @@ export default function ClientAgreement() {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri);
       } else {
-        Toast.show({ type: 'error', text1: 'Error', text2: 'Sharing not available' });
+        Toast.show({ type: 'error', text1: 'Error', text2: 'Sharing not available on this device' });
       }
     } catch (err: any) {
       Toast.show({ type: 'error', text1: 'Error', text2: 'Could not open PDF: ' + err.message });

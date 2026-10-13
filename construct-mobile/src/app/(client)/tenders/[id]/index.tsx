@@ -62,7 +62,7 @@ export default function TenderDetail() {
         )}
       </View>
 
-      {tender.estimate_range && (
+      {tender.estimate_range ? (
         <View className="bg-primary/10 p-4 rounded-lg border border-primary/20 mb-4 shadow-sm">
           <Text className="text-lg font-bold text-primary mb-2">AI Estimate</Text>
           <Text className="text-foreground font-medium">Estimated cost: {tender.estimate_range}</Text>
@@ -75,7 +75,18 @@ export default function TenderDetail() {
             </TouchableOpacity>
           )}
         </View>
-      )}
+      ) : tender.status === 'draft' ? (
+        <View className="bg-primary/10 p-4 rounded-lg border border-primary/20 mb-4 shadow-sm">
+          <Text className="text-lg font-bold text-primary mb-1">AI Estimate</Text>
+          <Text className="text-foreground text-sm mb-3">Get itemized cost estimates and milestones powered by AI.</Text>
+          <TouchableOpacity 
+            className="bg-primary px-4 py-2 rounded-md self-start"
+            onPress={() => router.push(`/(client)/tenders/${id}/chat` as any)}
+          >
+            <Text className="text-primary-foreground font-medium">Open AI Estimator</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {(tender.status === 'open' || tender.status === 'awarded') && (
         <View className="bg-card p-4 rounded-lg border border-border mt-4 mb-8">

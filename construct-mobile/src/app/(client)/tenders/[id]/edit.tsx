@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import { supabase } from '../../../../lib/supabase/client';
 import { saveTenderDraft, updateTenderPhotos, deleteDraftTender, publishTender } from '../../../../lib/data/tenders';
+import { sendEstimateMessage } from '../../../../lib/api/estimate-chat';
 import { DynamicForm } from '../../../../components/forms/DynamicForm';
 import { FormSchema } from '../../../../lib/forms/schema-types';
 import * as ImagePicker from 'expo-image-picker';
@@ -104,25 +105,28 @@ export default function TenderWizard() {
     
     // Auto-generate estimate
     try {
-      const response = await fetch(`${process.env.EXPO_PUBLIC_SITE_URL}/api/estimate-chat`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}`
-        },
-        body: JSON.stringify({ tenderId: id })
-      });
-      const aiData = await response.json();
-      if (aiData.estimate_range) {
-        const pubResult = await publishTender(id!, aiData.estimate_range);
+      const aiData = await sendEstimateMessage(id!, []);
+      const estimateRange: [number, number] | null = aiData.estimate_range
+        || (aiData.estimate?.totalMin && aiData.estimate?.totalMax
+            ? [aiData.estimate.totalMin, aiData.estimate.totalMax]
+            : null);
+
+      if (estimateRange) {
+        const pubResult = await publishTender(id!, estimateRange);
         if (pubResult.ok) {
           Toast.show({ type: 'success', text1: 'Success', text2: 'Tender published with AI estimate!' });
           router.replace(`/(client)/tenders/${id}`);
           return;
         }
+      } else if (aiData.status === 'need_more_info') {
+        Toast.show({ type: 'info', text1: 'Estimate Assistant', text2: 'Draft saved. Please answer questions to finalize estimate.' });
+        router.replace(`/(client)/tenders/${id}/chat` as any);
+        return;
       }
     } catch(e: any) {
-      Toast.show({ type: 'info', text1: 'Warning', text2: 'Published, but AI estimate failed: ' + e.message });
+      Toast.show({ type: 'info', text1: 'Warning', text2: 'Draft saved, but AI estimate failed: ' + e.message });
+      router.replace(`/(client)/tenders/${id}`);
+      return;
     }
     
     setSaving(false);

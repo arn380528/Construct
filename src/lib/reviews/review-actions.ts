@@ -4,6 +4,16 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 
 export async function submitReview(tenderId: string, revieweeId: string, rating: number, comment: string) {
+  if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return { ok: false, error: 'Rating must be an integer between 1 and 5' };
+  }
+  if (typeof comment !== 'string') {
+    return { ok: false, error: 'Invalid comment' };
+  }
+  if (comment.length > 2000) {
+    return { ok: false, error: 'Comment must be at most 2000 characters' };
+  }
+
   const supabase = await createClient();
   const { data: userData, error: authError } = await supabase.auth.getUser();
 

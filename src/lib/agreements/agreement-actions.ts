@@ -44,7 +44,13 @@ export async function acceptAgreement(agreementId: string, fullName: string) {
   if (agreement && agreement.status === 'active') {
     const pdfPath = await generateAgreementPDF(agreementId);
     if (pdfPath) {
-      await supabase
+      const { createClient: createAdminClient } = await import('@supabase/supabase-js');
+      const admin = createAdminClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+        { auth: { autoRefreshToken: false, persistSession: false } }
+      );
+      await admin
         .from('agreements')
         .update({ pdf_path: pdfPath })
         .eq('id', agreementId);

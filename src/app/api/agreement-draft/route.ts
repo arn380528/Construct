@@ -1,12 +1,20 @@
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createJSClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { getGeminiClient, GEMINI_MODEL, GEMINI_FALLBACK_MODELS } from '@/lib/ai/gemini-client';
 import { AgreementDraftSchema } from '@/lib/ai/agreement-schema';
 import { buildAgreementPrompt } from '@/lib/ai/agreement-prompt';
 
-const apiKey = process.env.GEMINI_API_KEY;
-const genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    },
+  });
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,7 +26,14 @@ export async function POST(req: NextRequest) {
       const token = authHeader.replace('Bearer ', '');
       supabase = createJSClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        {
+          global: {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        }
       );
       const { data, error: authError } = await supabase.auth.getUser(token);
       user = data?.user;
@@ -92,28 +107,36 @@ export async function POST(req: NextRequest) {
     const chronologicalMessages = messages ? messages.reverse() : [];
 
     // 5. Generate with Gemini
-    if (!genAI) {
-      return NextResponse.json({ error: 'Gemini API key not configured' }, { status: 500 });
-    }
-
-    const clientName = tender.client.full_name;
-    const contractorName = bid.contractor.company_name || bid.contractor.full_name;
+    const client = getGeminiClient();
+    const clientName = tender.client?.full_name || 'Client';
+    const contractorName = bid.contractor?.company_name || bid.contractor?.full_name || 'Contractor';
 
     const prompt = buildAgreementPrompt(tender, bid, chronologicalMessages, clientName, contractorName);
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    const modelsToTry = [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS];
 
     let rawText = '';
-    try {
-      const result = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-        },
-      });
-      rawText = result.response.text();
-    } catch (aiErr) {
-      console.error('Gemini generation error:', aiErr);
+    let lastAiErr: unknown = null;
+
+    for (const modelName of modelsToTry) {
+      try {
+        const result = await client.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            temperature: 0.2,
+            responseMimeType: 'application/json',
+          },
+        });
+        rawText = result.text ?? '';
+        if (rawText) break;
+      } catch (aiErr) {
+        lastAiErr = aiErr;
+        console.error(`Gemini agreement generation error (${modelName}):`, aiErr);
+      }
+    }
+
+    if (!rawText) {
+      console.error('All Gemini agreement generation attempts failed:', lastAiErr);
       return NextResponse.json({ error: 'Failed to generate agreement draft via AI' }, { status: 502 });
     }
 
