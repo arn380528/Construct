@@ -1,10 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { notFound, redirect } from 'next/navigation';
-import { ChatThread } from '@/components/chat/ChatThread';
-import { MessageComposer } from '@/components/chat/MessageComposer';
-import { buttonVariants } from '@/components/ui/button';
-import Link from 'next/link';
-import { ArrowLeft, FileSignature } from 'lucide-react';
+import { ChatContainer } from '@/components/chat/ChatContainer';
+import type { TenderStatus } from '@/types/database';
 
 export default async function ClientChatPage({
   params,
@@ -19,7 +16,7 @@ export default async function ClientChatPage({
 
   const { data: tender } = await supabase
     .from('tenders')
-    .select('client_id, status, awarded_bid_id, title')
+    .select('id, client_id, status, awarded_bid_id, title')
     .eq('id', id)
     .single();
 
@@ -30,48 +27,37 @@ export default async function ClientChatPage({
   const { data: bid } = await supabase
     .from('bids')
     .select(`
+      id,
+      amount,
       contractor_id,
-      contractor:profiles!bids_contractor_id_fkey(full_name, company_name)
+      contractor:profiles!bids_contractor_id_fkey(full_name, company_name, is_verified)
     `)
     .eq('id', tender.awarded_bid_id)
     .single();
 
   if (!bid) return notFound();
 
-  const contractor = bid.contractor as unknown as { company_name: string | null; full_name: string };
+  const contractor = bid.contractor as unknown as {
+    company_name: string | null;
+    full_name: string;
+    is_verified?: boolean;
+  };
   const otherPartyName = contractor.company_name || contractor.full_name;
 
   return (
-    <div className="max-w-4xl mx-auto h-[calc(100vh-100px)] flex flex-col border rounded-lg overflow-hidden bg-background">
-      {/* Header */}
-      <div className="border-b p-4 flex items-center justify-between bg-card shrink-0">
-        <div className="flex items-center gap-3">
-          <Link href={`/client/tenders/${id}`} className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'shrink-0 h-8 w-8' })}>
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <h1 className="font-semibold">{otherPartyName}</h1>
-            <p className="text-xs text-muted-foreground truncate max-w-[250px] sm:max-w-sm">
-              Re: {tender.title || 'Tender'}
-            </p>
-          </div>
-        </div>
-
-        {tender.status === 'awarded' && (
-          <Link href={`/client/tenders/${id}/agreement`} className={buttonVariants({ size: 'sm', className: 'gap-2 shrink-0' })}>
-            <FileSignature className="h-4 w-4" />
-            <span className="hidden sm:inline">Proceed to agreement</span>
-            <span className="sm:hidden">Agreement</span>
-          </Link>
-        )}
-      </div>
-
-      <ChatThread 
-        bidId={tender.awarded_bid_id} 
-        currentUserId={user.id} 
-        otherPartyName={otherPartyName} 
-      />
-      <MessageComposer bidId={tender.awarded_bid_id} />
-    </div>
+    <ChatContainer
+      bidId={tender.awarded_bid_id}
+      currentUserId={user.id}
+      tenderId={tender.id}
+      tenderTitle={tender.title || 'Untitled Tender'}
+      tenderStatus={tender.status as TenderStatus}
+      bidAmount={bid.amount}
+      counterpartName={otherPartyName}
+      counterpartRole="Contractor"
+      isCounterpartVerified={contractor.is_verified}
+      backHref={`/client/tenders/${id}`}
+      agreementHref={`/client/tenders/${id}/agreement`}
+      tenderHref={`/client/tenders/${id}`}
+    />
   );
 }

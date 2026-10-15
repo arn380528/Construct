@@ -1,29 +1,6 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/status-badge';
 import type { BidStatus } from '@/types/database';
 
-export function BidStatusBadge({ status }: { status: BidStatus }) {
-  let colorClass = '';
-
-  switch (status) {
-    case 'submitted':
-      colorClass = 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border-blue-200 dark:border-blue-800';
-      break;
-    case 'accepted':
-      colorClass = 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 border-green-200 dark:border-green-800';
-      break;
-    case 'rejected':
-      colorClass = 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 border-red-200 dark:border-red-800';
-      break;
-    case 'withdrawn':
-      colorClass = 'bg-slate-100 text-slate-800 dark:bg-slate-800/50 dark:text-slate-300 border-slate-200 dark:border-slate-700';
-      break;
-    default:
-      colorClass = 'bg-gray-100 text-gray-800 border-gray-200';
-  }
-
-  return (
-    <Badge variant="outline" className={`font-medium ${colorClass} capitalize`}>
-      {status}
-    </Badge>
-  );
+export function BidStatusBadge({ status, className }: { status: BidStatus; className?: string }) {
+  return <StatusBadge status={status} className={className} />;
 }

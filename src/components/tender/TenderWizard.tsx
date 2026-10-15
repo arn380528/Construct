@@ -10,8 +10,9 @@ import { StepReview } from './StepReview';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { toast } from 'sonner';
-import { ChevronLeft, ChevronRight, Save } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Save, Check } from 'lucide-react';
 import type { FormSchema } from '@/lib/forms/schema-types';
+import { cn } from '@/lib/utils';
 
 const STEPS = ['Work Details', 'Basics', 'Photos', 'Review'] as const;
 
@@ -61,12 +62,10 @@ export function TenderWizard({
       budget_min: initialValues.budget_min ?? '',
       budget_max: initialValues.budget_max ?? '',
       desired_start: initialValues.desired_start || '',
-      // Spread details fields at root level for the dynamic form
       ...(initialValues.details || {}),
     },
   });
 
-  // Warn on leaving with unsaved changes
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty) {
@@ -81,7 +80,6 @@ export function TenderWizard({
     async (values: Record<string, unknown>) => {
       setIsSaving(true);
 
-      // Separate details fields from basic fields
       const basicKeys = ['title', 'description', 'city', 'area', 'budget_min', 'budget_max', 'desired_start'];
       const details: Record<string, unknown> = {};
       const basics: Record<string, unknown> = {};
@@ -117,7 +115,6 @@ export function TenderWizard({
   };
 
   const handleNext = handleSubmit(async (values) => {
-    // Save on every Next
     await save(values);
     if (step < STEPS.length - 1) {
       setStep(step + 1);
@@ -129,36 +126,53 @@ export function TenderWizard({
   };
 
   const handleSaveDraft = handleSubmit(save);
-
   const formValues = watch();
   const progress = ((step + 1) / STEPS.length) * 100;
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      {/* Stepper */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-sm">
-          {STEPS.map((label, i) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => goToStep(i)}
-              className={`${
-                i === step
-                  ? 'text-primary font-medium'
-                  : i < step
-                    ? 'text-foreground'
-                    : 'text-muted-foreground'
-              } transition-colors`}
-            >
-              {i + 1}. {label}
-            </button>
-          ))}
+    <div className="max-w-3xl mx-auto space-y-8 pb-24 sm:pb-8">
+      {/* Stepper Header */}
+      <div className="space-y-4">
+        <div className="grid grid-cols-4 gap-2 text-xs">
+          {STEPS.map((label, i) => {
+            const isCurrent = i === step;
+            const isCompleted = i < step;
+
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => goToStep(i)}
+                className={cn(
+                  'flex items-center gap-2 p-2 rounded-lg text-left transition-colors',
+                  isCurrent
+                    ? 'bg-accent/10 text-accent font-semibold'
+                    : isCompleted
+                      ? 'text-foreground hover:bg-muted/60'
+                      : 'text-muted-foreground opacity-60'
+                )}
+              >
+                <div
+                  className={cn(
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                    isCurrent
+                      ? 'bg-accent text-accent-foreground'
+                      : isCompleted
+                        ? 'bg-emerald-600 text-white dark:bg-emerald-500'
+                        : 'bg-muted text-muted-foreground'
+                  )}
+                >
+                  {isCompleted ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : i + 1}
+                </div>
+                <span className="hidden sm:inline truncate">{label}</span>
+              </button>
+            );
+          })}
         </div>
-        <Progress value={progress} className="h-1.5" />
+        <Progress value={progress} className="h-1.5 bg-muted" />
       </div>
 
-      {/* Step content */}
+      {/* Step Content */}
       <form onSubmit={handleSaveDraft}>
         {step === 0 && (
           <StepDetails
@@ -196,46 +210,59 @@ export function TenderWizard({
             tenderId={tenderId}
             schema={formSchema}
             categoryName={categoryName}
-            formValues={{ ...formValues, details: (() => {
-              const basicKeys = ['title', 'description', 'city', 'area', 'budget_min', 'budget_max', 'desired_start'];
-              const d: Record<string, unknown> = {};
-              for (const [k, v] of Object.entries(formValues)) {
-                if (!basicKeys.includes(k)) d[k] = v;
-              }
-              return d;
-            })() }}
+            formValues={{
+              ...formValues,
+              details: (() => {
+                const basicKeys = ['title', 'description', 'city', 'area', 'budget_min', 'budget_max', 'desired_start'];
+                const d: Record<string, unknown> = {};
+                for (const [k, v] of Object.entries(formValues)) {
+                  if (!basicKeys.includes(k)) d[k] = v;
+                }
+                return d;
+              })(),
+            }}
             photos={photos}
             onGoToStep={goToStep}
           />
         )}
 
-        {/* Navigation buttons */}
-        <div className="flex items-center justify-between pt-6 mt-6 border-t">
+        {/* Sticky Mobile / Desktop Action Bar */}
+        <div className="fixed sm:static bottom-0 left-0 right-0 z-20 bg-background/95 sm:bg-transparent backdrop-blur-md sm:backdrop-blur-none border-t border-border sm:border-0 p-4 sm:p-0 sm:pt-6 sm:mt-8 flex items-center justify-between gap-3 shadow-lg sm:shadow-none">
           <Button
             type="button"
             variant="outline"
+            size="sm"
             onClick={handlePrev}
             disabled={step === 0}
+            className="h-9 px-3 gap-1"
           >
-            <ChevronLeft className="h-4 w-4 mr-1" /> Back
+            <ChevronLeft className="h-4 w-4" /> Back
           </Button>
 
           <div className="flex items-center gap-2">
             <Button
               type="button"
               variant="ghost"
+              size="sm"
               onClick={handleSaveDraft}
               disabled={isSaving}
+              className="h-9 px-3 text-muted-foreground hover:text-foreground gap-1.5"
             >
-              <Save className="h-4 w-4 mr-1" />
-              {isSaving ? 'Saving...' : 'Save draft'}
+              <Save className="h-4 w-4" />
+              <span className="hidden sm:inline">{isSaving ? 'Saving...' : 'Save draft'}</span>
             </Button>
 
-            {step < STEPS.length - 1 && (
-              <Button type="button" onClick={handleNext} disabled={isSaving}>
-                Next <ChevronRight className="h-4 w-4 ml-1" />
+            {step < STEPS.length - 1 ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleNext}
+                disabled={isSaving}
+                className="h-9 px-4 gap-1.5"
+              >
+                Next <ChevronRight className="h-4 w-4" />
               </Button>
-            )}
+            ) : null}
           </div>
         </div>
       </form>

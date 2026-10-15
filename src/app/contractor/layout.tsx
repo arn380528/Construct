@@ -8,10 +8,9 @@ const contractorSidebarItems: SidebarItem[] = [
   { label: 'Dashboard', href: '/contractor', icon: 'dashboard' },
   { label: 'Tender Feed', href: '/contractor/tenders', icon: 'tender-feed' },
   { label: 'My Bids', href: '/contractor/bids', icon: 'my-bids' },
-  { label: 'Messages', href: '/contractor/messages', icon: 'messages', disabled: true, weekTag: 'W5' },
-  { label: 'Agreements', href: '/contractor/agreements', icon: 'agreements', disabled: true, weekTag: 'W5' },
+  { label: 'Messages', href: '/contractor/messages', icon: 'messages' },
   { label: 'Wallet', href: '/contractor/wallet', icon: 'wallet' },
-  { label: 'Verification', href: '/contractor/verification', icon: 'verification', disabled: true, weekTag: 'W7' },
+  { label: 'Verification', href: '/contractor/verification', icon: 'verification' },
 ];
 
 export default async function ContractorLayout({

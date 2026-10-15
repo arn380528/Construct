@@ -6,9 +6,9 @@ import type { SidebarItem } from '@/components/layout/Sidebar';
 
 const adminSidebarItems: SidebarItem[] = [
   { label: 'Dashboard', href: '/admin', icon: 'dashboard' },
-  { label: 'Verifications', href: '/admin/verifications', icon: 'verifications', disabled: true, weekTag: 'W7' },
+  { label: 'Verifications', href: '/admin/verifications', icon: 'verifications' },
   { label: 'Users', href: '/admin/users', icon: 'users' },
-  { label: 'Disputes', href: '/admin/disputes', icon: 'disputes', disabled: true, weekTag: 'W7' },
+  { label: 'Disputes', href: '/admin/disputes', icon: 'disputes' },
 ];
 
 export default async function AdminLayout({

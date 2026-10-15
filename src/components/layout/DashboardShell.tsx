@@ -1,10 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Sidebar, type SidebarItem } from './Sidebar';
 import { Topbar } from './Topbar';
-import { Menu } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -22,46 +21,62 @@ export function DashboardShell({
   isVerified,
 }: DashboardShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const pathname = usePathname();
+  const isChatRoute = pathname.includes('/chat');
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      {/* Mobile overlay */}
+    <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+      {/* Mobile drawer */}
       {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/60 transition-opacity backdrop-blur-xs"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative flex w-72 max-w-[85vw] flex-1 flex-col bg-sidebar shadow-2xl z-10">
+            <Sidebar
+              items={sidebarItems}
+              userName={userName}
+              userRole={userRole}
+              isVerified={isVerified}
+              onItemClick={() => setSidebarOpen(false)}
+              onClose={() => setSidebarOpen(false)}
+            />
+          </div>
+        </div>
       )}
 
-      {/* Sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-background border-r transform transition-transform duration-200 lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="flex items-center justify-between h-16 px-4 border-b">
-          <h1 className="text-xl font-bold">Construct</h1>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <Menu className="h-5 w-5" />
-          </Button>
-        </div>
-        <Sidebar items={sidebarItems} onItemClick={() => setSidebarOpen(false)} />
+      {/* Desktop sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:shrink-0 border-r border-sidebar-border bg-sidebar">
+        <Sidebar
+          items={sidebarItems}
+          userName={userName}
+          userRole={userRole}
+          isVerified={isVerified}
+        />
       </aside>
 
-      {/* Main content */}
-      <div className="lg:pl-64">
+      {/* Main column */}
+      <div className="flex flex-col flex-1 min-w-0 h-screen overflow-hidden">
         <Topbar
           userName={userName}
           userRole={userRole}
           isVerified={isVerified}
           onMenuClick={() => setSidebarOpen(true)}
         />
-        <main className="p-4 md:p-6 lg:p-8">{children}</main>
+
+        {isChatRoute ? (
+          <main className="flex-1 min-h-0 overflow-hidden flex flex-col">
+            {children}
+          </main>
+        ) : (
+          <main className="flex-1 overflow-y-auto">
+            <div className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
+              {children}
+            </div>
+          </main>
+        )}
       </div>
     </div>
   );

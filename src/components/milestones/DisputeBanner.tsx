@@ -2,10 +2,10 @@ import { AlertTriangle, Info } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 interface DisputeBannerProps {
-  disputed: boolean;
-  disputeReason?: string;
-  disputeRaisedAt?: string;
-  disputeResolution?: string;
+  disputed?: boolean | null;
+  disputeReason?: string | null;
+  disputeRaisedAt?: string | null;
+  disputeResolution?: string | null;
 }
 
 export function DisputeBanner({

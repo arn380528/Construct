@@ -1,17 +1,22 @@
+import * as React from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { notFound } from 'next/navigation';
 import { DetailsSummary } from '@/components/tender/DetailsSummary';
 import { formatBudgetRange } from '@/lib/constants/format';
 import { TENDER_PHOTOS_BUCKET } from '@/lib/storage/tender-photos';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { MapPin, Calendar, IndianRupee, MessageSquare } from 'lucide-react';
+import { MapPin, Calendar, IndianRupee, MessageSquare, ArrowLeft } from 'lucide-react';
 import type { FormSchema } from '@/lib/forms/schema-types';
 import { buttonVariants } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
 import Link from 'next/link';
 import { BidForm } from './BidForm';
 import { BidStatusBadge } from '@/components/tender/BidStatusBadge';
 import type { BidStatus } from '@/types/database';
+import type { MilestoneItem } from '@/components/tender/MilestoneSplitEditor';
 import { MilestoneTimeline } from '@/components/milestones/MilestoneTimeline';
+import { getCategoryIcon } from '@/lib/constants/category-icons';
+import { cn } from '@/lib/utils';
 
 export default async function ContractorTenderDetailPage({
   params,
@@ -24,7 +29,6 @@ export default async function ContractorTenderDetailPage({
 
   if (!user) return notFound();
 
-  // 1. Fetch Tender, Estimate, and current Bid
   const { data: tender, error } = await supabase
     .from('tenders')
     .select(`
@@ -36,7 +40,6 @@ export default async function ContractorTenderDetailPage({
     .single();
 
   if (error || !tender) {
-    // If not found, either it doesn't exist, it's a draft, or RLS blocked it
     notFound();
   }
 
@@ -60,7 +63,6 @@ export default async function ContractorTenderDetailPage({
     milestones: { title: string; percentage: number }[];
   };
 
-  // 2. Generate signed URLs for photos
   const photoUrls: string[] = [];
   if (tender.photos && tender.photos.length > 0) {
     const { data: urls } = await supabase.storage
@@ -73,13 +75,11 @@ export default async function ContractorTenderDetailPage({
     }
   }
 
-  // 3. Fetch Milestones if Agreement is active
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let milestones: any[] = [];
   let walletBalance = 0;
   let hasReviewed = false;
+  let agreementStatus: string | null = null;
   const signedProofUrls: Record<string, string[]> = {};
-  let agreementStatus = null;
 
   if (bid?.status === 'accepted') {
     const { data: agreement } = await supabase
@@ -87,8 +87,8 @@ export default async function ContractorTenderDetailPage({
       .select('status')
       .eq('tender_id', id)
       .maybeSingle();
-    
-    agreementStatus = agreement?.status;
+
+    agreementStatus = agreement?.status || null;
 
     if (agreementStatus === 'active') {
       const { data: mData } = await supabase.from('milestones').select('*').eq('tender_id', id);
@@ -98,218 +98,250 @@ export default async function ContractorTenderDetailPage({
           if (m.proof_paths && m.proof_paths.length > 0) {
             const { data: urls } = await supabase.storage.from('milestone-proofs').createSignedUrls(m.proof_paths, 3600);
             if (urls) {
-              signedProofUrls[m.id] = urls.map(u => u.signedUrl).filter(Boolean) as string[];
+              signedProofUrls[m.id] = urls.map((u) => u.signedUrl).filter(Boolean) as string[];
             }
           }
         }
       }
-      
-      const { data: wallet } = await supabase.from('wallets').select('id').eq('user_id', user.id).single();
-      if (wallet) {
-        const { data: balData } = await supabase.from('wallet_balances').select('balance').eq('wallet_id', wallet.id).single();
-        walletBalance = parseFloat(balData?.balance || '0');
+
+      const { data: wData } = await supabase.from('wallets').select('id').eq('user_id', user.id).single();
+      if (wData) {
+        const { data: bData } = await supabase.from('wallet_balances').select('balance').eq('wallet_id', wData.id).single();
+        walletBalance = parseFloat(bData?.balance || '0');
       }
-      
-      if (tender.status === 'completed') {
-        const { data: rev } = await supabase.from('reviews').select('id').eq('tender_id', tender.id).eq('reviewer_id', user.id).maybeSingle();
-        if (rev) hasReviewed = true;
-      }
+
+      const { data: rev } = await supabase.from('reviews').select('id').eq('tender_id', id).eq('reviewer_id', user.id).maybeSingle();
+      if (rev) hasReviewed = true;
     }
   }
 
-  const displayTitle = tender.title?.trim() || 'Untitled job';
+  const categoryIconName = category?.icon || null;
+  const displayTitle = tender.title?.trim() || 'Untitled Job';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-12">
-      {/* Review Prompt if Completed */}
-      {tender.status === 'completed' && !hasReviewed && (
-        <Card className="bg-primary/5 border-primary/20">
-          <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div>
-              <h3 className="font-semibold text-primary">Project Completed</h3>
-              <p className="text-sm text-muted-foreground">Please leave a review for the client.</p>
-            </div>
-            <Link href={`/contractor/tenders/${tender.id}/review`} className={buttonVariants({ variant: 'default' })}>
-              Leave a Review
-            </Link>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Bid Status Banner */}
-      {bid && (
-        <div className={`p-4 rounded-lg flex items-center justify-between border ${
-          bid.status === 'accepted' ? 'bg-green-50 border-green-200' :
-          bid.status === 'rejected' ? 'bg-red-50 border-red-200' :
-          bid.status === 'withdrawn' ? 'bg-slate-50 border-slate-200' :
-          'bg-blue-50 border-blue-200'
-        }`}>
-          <div>
-            <h2 className="font-semibold">Your Bid is <span className="capitalize">{bid.status}</span></h2>
-            {bid.status === 'submitted' && <p className="text-sm text-muted-foreground">Waiting for client review.</p>}
-            {bid.status === 'accepted' && <p className="text-sm text-green-700">Congratulations! The client has accepted your bid.</p>}
-          </div>
-          <div className="flex flex-col items-end gap-2">
-            <BidStatusBadge status={bid.status as BidStatus} />
-            {bid.status === 'accepted' && (
-              <Link href={`/contractor/tenders/${id}/chat`} className={buttonVariants({ size: 'sm', variant: 'default', className: 'gap-2' })}>
-                <MessageSquare className="h-4 w-4" /> Message Client
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Milestones Timeline */}
-      {agreementStatus === 'active' && milestones.length > 0 && (
-        <MilestoneTimeline
-          milestones={milestones}
-          tenderId={id}
-          isContractor={true}
-          walletBalance={walletBalance}
-          signedProofUrls={signedProofUrls}
-        />
-      )}
-
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3 flex-wrap">
-          <h1 className="text-2xl font-bold tracking-tight">{displayTitle}</h1>
-        </div>
-        <p className="text-muted-foreground">{category.icon} {category.name}</p>
-      </div>
-
-      {/* Meta info */}
-      <div className="flex flex-wrap gap-4 text-sm text-muted-foreground bg-card border rounded-lg p-4">
-        {tender.city && (
-          <span className="flex items-center gap-1">
-            <MapPin className="h-4 w-4" /> {tender.city}{tender.area ? `, ${tender.area}` : ''}
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      <PageHeader
+        title={displayTitle}
+        description={
+          <span className="inline-flex items-center gap-1.5">
+            {React.createElement(getCategoryIcon(categoryIconName), {
+              className: 'h-4 w-4 shrink-0 text-muted-foreground',
+            })}
+            <span>{category?.name || 'General Construction'}</span>
           </span>
-        )}
-        {estimate && (
-          <span className="flex items-center gap-1">
-            <IndianRupee className="h-4 w-4" />
-            {formatBudgetRange(estimate.total_min, estimate.total_max)}
-          </span>
-        )}
-        {tender.desired_start && (
-          <span className="flex items-center gap-1">
-            <Calendar className="h-4 w-4" /> Start: {tender.desired_start}
-          </span>
-        )}
-      </div>
+        }
+        breadcrumb={
+          <Link href="/contractor/tenders" className="hover:text-foreground transition-colors flex items-center gap-1">
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Tender Feed
+          </Link>
+        }
+      />
 
-      {/* Description */}
-      {tender.description && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Description</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm whitespace-pre-wrap">{tender.description}</p>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Photos */}
-      {photoUrls.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Photos ({photoUrls.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {photoUrls.map((url, i) => (
-                <a
-                  key={i}
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="aspect-square rounded-lg overflow-hidden border bg-muted block"
+      {/* Two Column Layout on Desktop */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left Column: Scope, Description, Photos, Milestones */}
+        <div className="lg:col-span-7 space-y-6">
+          {/* Review Prompt if Completed */}
+          {tender.status === 'completed' && !hasReviewed && (
+            <Card className="border-accent/30 bg-accent/5">
+              <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-semibold text-sm text-foreground">Project Completed</h3>
+                  <p className="text-xs text-muted-foreground">Please leave a review for the client.</p>
+                </div>
+                <Link
+                  href={`/contractor/tenders/${tender.id}/review`}
+                  className={cn(buttonVariants({ size: 'sm' }))}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={url}
-                    alt={`Photo ${i + 1}`}
-                    className="w-full h-full object-cover hover:scale-105 transition-transform"
-                  />
-                </a>
-              ))}
+                  Leave a Review
+                </Link>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Milestones Timeline */}
+          {agreementStatus === 'active' && milestones.length > 0 && (
+            <div className="space-y-4">
+              <MilestoneTimeline
+                milestones={milestones}
+                tenderId={id}
+                isContractor={true}
+                walletBalance={walletBalance}
+                signedProofUrls={signedProofUrls}
+              />
             </div>
-          </CardContent>
-        </Card>
-      )}
+          )}
 
-      {/* Work Details & Estimate Assumptions */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Work Details</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <DetailsSummary
-              schema={category.form_schema}
-              details={(tender.details || {}) as Record<string, unknown>}
-            />
-          </CardContent>
-        </Card>
+          {/* Description */}
+          {tender.description && (
+            <Card className="border border-border">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold">Project Description</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap">
+                  {tender.description}
+                </p>
+              </CardContent>
+            </Card>
+          )}
 
-        {estimate && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm flex justify-between">
-                <span>Estimate Summary</span>
-                {estimate.duration_days && <span className="font-normal text-muted-foreground">~{estimate.duration_days} days</span>}
-              </CardTitle>
+          {/* Work Details */}
+          <Card className="border border-border">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold">Scope & Specifications</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-2">Assumptions</h4>
-                <ul className="list-disc pl-5 space-y-1 text-sm">
-                  {estimate.assumptions?.length ? estimate.assumptions.map((a, i) => (
-                    <li key={i}>{a}</li>
-                  )) : <li>None provided.</li>}
-                </ul>
-              </div>
-              
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-2">Suggested Milestones</h4>
-                <ul className="space-y-1 text-sm">
-                  {estimate.milestones?.length ? estimate.milestones.map((m, i) => (
-                    <li key={i} className="flex justify-between border-b pb-1 last:border-0">
-                      <span>{m.title}</span>
-                      <span className="font-medium">{m.percentage}%</span>
-                    </li>
-                  )) : <li>None provided.</li>}
-                </ul>
-              </div>
+            <CardContent>
+              <DetailsSummary
+                schema={category.form_schema}
+                details={(tender.details || {}) as Record<string, unknown>}
+              />
             </CardContent>
           </Card>
-        )}
-      </div>
 
-      {/* Bidding Section */}
-      <div className="pt-4" id="bid-section">
-        {tender.status === 'published' || bid ? (
-          <BidForm
-            tenderId={tender.id}
-            initialMilestones={estimate.milestones || []}
-            existingBid={bid ? {
-              id: bid.id,
-              price: bid.price,
-              timeline_days: bid.timeline_days,
-              note: bid.note,
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              proposed_milestones: bid.proposed_milestones as any,
-              status: bid.status as BidStatus
-            } : null}
-          />
-        ) : (
-          <div className="bg-muted p-6 rounded-lg text-center">
-            <h3 className="font-semibold text-lg mb-1">Bidding Closed</h3>
-            <p className="text-muted-foreground text-sm">This tender is no longer accepting bids.</p>
-          </div>
-        )}
+          {/* Photos */}
+          {photoUrls.length > 0 && (
+            <Card className="border border-border">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold">Site Photos ({photoUrls.length})</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {photoUrls.map((url, i) => (
+                    <a
+                      key={i}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="aspect-square rounded-lg overflow-hidden border border-border bg-muted block group"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={`Site Photo ${i + 1}`}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        {/* Right Column: Sticky Bid Status / Bid Form & Project Details */}
+        <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-6">
+          {/* Bid Status Banner if Bid Submitted */}
+          {bid && (
+            <Card className="border border-border bg-card">
+              <CardContent className="p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">Your Proposal</h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {bid.status === 'submitted' && 'Under review by the client.'}
+                      {bid.status === 'accepted' && 'Congratulations! Your bid was accepted.'}
+                      {bid.status === 'rejected' && 'Client selected another contractor.'}
+                    </p>
+                  </div>
+                  <BidStatusBadge status={bid.status as BidStatus} />
+                </div>
+
+                {bid.status === 'accepted' && (
+                  <Link
+                    href={`/contractor/tenders/${id}/chat`}
+                    className={cn(buttonVariants({ size: 'sm', className: 'w-full gap-2 justify-center' }))}
+                  >
+                    <MessageSquare className="h-4 w-4" /> Message Client
+                  </Link>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Project Details Overview Card */}
+          <Card className="border border-border">
+            <CardHeader className="pb-3 border-b border-border">
+              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Job Overview
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-3.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Estimated Budget</span>
+                <span className="font-semibold text-sm tabular-nums text-foreground flex items-center gap-1">
+                  <IndianRupee className="h-3.5 w-3.5 text-muted-foreground" />
+                  {formatBudgetRange(estimate.total_min, estimate.total_max)}
+                </span>
+              </div>
+
+              {tender.city && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Location</span>
+                  <span className="font-medium text-foreground flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
+                    {tender.city}{tender.area ? `, ${tender.area}` : ''}
+                  </span>
+                </div>
+              )}
+
+              {tender.desired_start && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Desired Start</span>
+                  <span className="font-medium text-foreground flex items-center gap-1 tabular-nums">
+                    <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                    {tender.desired_start}
+                  </span>
+                </div>
+              )}
+
+              {estimate.duration_days && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Target Duration</span>
+                  <span className="font-medium text-foreground tabular-nums">
+                    ~{estimate.duration_days} days
+                  </span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Submit or Manage Proposal */}
+          {tender.status === 'published' || bid ? (
+            <Card className="border border-border">
+              <CardHeader className="pb-3 border-b border-border">
+                <CardTitle className="text-sm font-semibold">
+                  {bid ? 'Manage Your Proposal' : 'Submit a Proposal'}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-4">
+                <BidForm
+                  tenderId={tender.id}
+                  initialMilestones={(estimate.milestones || []) as MilestoneItem[]}
+                  existingBid={
+                    bid
+                      ? {
+                          id: bid.id,
+                          price: bid.price,
+                          timeline_days: bid.timeline_days,
+                          note: bid.note,
+                          proposed_milestones: (bid.proposed_milestones as unknown as MilestoneItem[]) || [],
+                          status: bid.status as BidStatus,
+                        }
+                      : null
+                  }
+                />
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="border border-border bg-muted/40">
+              <CardContent className="p-6 text-center">
+                <h3 className="font-semibold text-sm mb-1">Bidding Closed</h3>
+                <p className="text-muted-foreground text-xs">This tender is no longer accepting proposals.</p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
       </div>
     </div>
   );

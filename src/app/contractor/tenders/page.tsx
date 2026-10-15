@@ -2,8 +2,22 @@ import { createClient } from '@/lib/supabase/server';
 import { TenderFeedCard } from '@/components/tender/TenderFeedCard';
 import { Input } from '@/components/ui/input';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Search } from 'lucide-react';
 import Link from 'next/link';
+
+export const metadata = {
+  title: 'Tender Feed',
+};
+
+interface ReviewRating {
+  rating: number;
+}
+
+interface ClientProfileWithReviews {
+  reviews_received?: ReviewRating[];
+}
 
 export default async function ContractorTendersFeedPage({
   searchParams,
@@ -17,11 +31,9 @@ export default async function ContractorTendersFeedPage({
 
   if (!user) return null;
 
-  // Await search params for Next 15
   const params = await searchParams;
   const cityFilter = typeof params.city === 'string' ? params.city : '';
-  
-  // 1. Fetch published tenders
+
   let query = supabase
     .from('tenders')
     .select(`
@@ -53,58 +65,71 @@ export default async function ContractorTendersFeedPage({
     console.error('Error fetching tender feed:', error.message);
   }
 
+  const count = tenders?.length || 0;
+
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Tender Feed</h1>
-          <p className="text-muted-foreground mt-1">
-            Browse active jobs and submit bids.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Tender Feed"
+        description={`${count} verified construction project${count === 1 ? '' : 's'} open for bidding.`}
+      />
 
-      {/* Simple filters */}
-      <div className="flex gap-3 items-center bg-card p-2 rounded-lg border">
+      {/* Filter Bar */}
+      <div className="flex gap-3 items-center bg-card p-2 rounded-xl border border-border">
         <form className="flex-1 flex gap-2" action="/contractor/tenders">
           <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input 
-              name="city" 
-              placeholder="Filter by city..." 
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              name="city"
+              placeholder="Search by city (e.g. Mumbai, Pune)..."
               defaultValue={cityFilter}
-              className="pl-9 bg-background" 
+              className="pl-9 h-9"
             />
           </div>
-          <Button type="submit" variant="secondary">Filter</Button>
+          <Button type="submit" variant="secondary" size="sm" className="h-9 px-4">
+            Search
+          </Button>
           {cityFilter && (
-            <Link href="/contractor/tenders" className={buttonVariants({ variant: 'ghost' })}>
+            <Link
+              href="/contractor/tenders"
+              className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-9 text-xs' })}
+            >
               Clear
             </Link>
           )}
         </form>
-        <Button variant="outline" className="gap-2 shrink-0">
-          <SlidersHorizontal className="h-4 w-4" /> More Filters
-        </Button>
       </div>
 
       {/* Feed list */}
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {!tenders || tenders.length === 0 ? (
-          <div className="text-center py-12 border rounded-lg bg-muted/20 border-dashed">
-            <p className="text-muted-foreground">No open tenders found matching your criteria.</p>
-          </div>
+          <EmptyState
+            icon={Search}
+            title={cityFilter ? `No projects found in "${cityFilter}"` : 'No open tenders'}
+            description="There are currently no published tenders matching your search. Check back soon for new project postings."
+            action={
+              cityFilter ? (
+                <Link
+                  href="/contractor/tenders"
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  Clear search filter
+                </Link>
+              ) : undefined
+            }
+          />
         ) : (
           tenders.map((tender) => {
-            const cat = tender.categories as any;
-            const bids = tender.bids as any[];
+            const cat = tender.categories as unknown as { id: string; name: string; icon: string | null } | null;
+            const bids = (tender.bids || []) as Array<{ id: string; contractor_id: string }>;
             const myBid = bids.find((b) => b.contractor_id === user.id);
-            const client = tender.client as any;
+            const client = tender.client as unknown as ClientProfileWithReviews | null;
             const reviewsReceived = client?.reviews_received || [];
             const reviewCount = reviewsReceived.length;
-            const avgRating = reviewCount > 0 
-              ? reviewsReceived.reduce((sum: number, r: any) => sum + r.rating, 0) / reviewCount 
-              : null;
+            const avgRating =
+              reviewCount > 0
+                ? reviewsReceived.reduce((sum, r) => sum + r.rating, 0) / reviewCount
+                : null;
 
             return (
               <TenderFeedCard

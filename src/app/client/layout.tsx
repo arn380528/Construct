@@ -8,8 +8,7 @@ const clientSidebarItems: SidebarItem[] = [
   { label: 'Dashboard', href: '/client', icon: 'dashboard' },
   { label: 'New Tender', href: '/client/tenders/new', icon: 'new-tender' },
   { label: 'My Tenders', href: '/client/tenders', icon: 'my-tenders' },
-  { label: 'Messages', href: '/client/messages', icon: 'messages', disabled: true, weekTag: 'W5' },
-  { label: 'Agreements', href: '/client/agreements', icon: 'agreements', disabled: true, weekTag: 'W5' },
+  { label: 'Messages', href: '/client/messages', icon: 'messages' },
   { label: 'Wallet', href: '/client/wallet', icon: 'wallet' },
 ];
 

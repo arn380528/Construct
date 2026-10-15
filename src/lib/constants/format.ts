@@ -13,6 +13,8 @@ export function formatINR(amount: number): string {
   return inrFormatter.format(amount);
 }
 
+export const formatCurrency = formatINR;
+
 export function formatBudgetRange(min?: number | null, max?: number | null): string {
   if (min != null && max != null) {
     return `${formatINR(min)} – ${formatINR(max)}`;
