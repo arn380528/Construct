@@ -33,8 +33,6 @@
   "exclude": [
     "node_modules",
     "construct-mobile",
-    "construct-app",
-    "scripts",
-    "supabase"
+    "construct-app"
   ]
 }
