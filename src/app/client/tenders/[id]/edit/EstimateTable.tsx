@@ -24,7 +24,7 @@ export function EstimateTable({ tenderId, initialEstimate, onPublished }: Estima
   const [isPublishing, setIsPublishing] = useState(false);
 
   // Recompute purely for UI display (truth comes from server on save)
-  const computeClientSide = (lines: ComputedLineItem[], ms: ComputedMilestone[]) => {
+  const computeClientSide = (lines: ComputedLineItem[]) => {
     const subMin = lines.reduce((acc, li) => acc + (li.quantity * li.rate_min), 0);
     const subMax = lines.reduce((acc, li) => acc + (li.quantity * li.rate_max), 0);
     const cMin = subMin * estimate.contingencyPct;
@@ -50,13 +50,13 @@ export function EstimateTable({ tenderId, initialEstimate, onPublished }: Estima
     updated[index].line_total_min = newQty * updated[index].rate_min;
     updated[index].line_total_max = newQty * updated[index].rate_max;
     setLineItems(updated);
-    computeClientSide(updated, milestones);
+    computeClientSide(updated);
   };
 
   const handleRemoveItem = (index: number) => {
     const updated = lineItems.filter((_, i) => i !== index);
     setLineItems(updated);
-    computeClientSide(updated, milestones);
+    computeClientSide(updated);
   };
 
   const handleMilestonesChange = (updated: MilestoneItem[]) => {

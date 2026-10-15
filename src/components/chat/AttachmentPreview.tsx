@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { FileIcon, Loader2, Download } from 'lucide-react';
-import Image from 'next/image';
 
 interface AttachmentPreviewProps {
   path: string;

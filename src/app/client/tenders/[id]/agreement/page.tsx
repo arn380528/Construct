@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { notFound, redirect } from 'next/navigation';
 import { AgreementEditor } from '@/components/agreement/AgreementEditor';
 import { AgreementStatusBadge } from '@/components/agreement/AgreementStatusBadge';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
 

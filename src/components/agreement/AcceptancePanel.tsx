@@ -111,7 +111,7 @@ export function AcceptancePanel({
       <Card className={otherAcceptedAt ? 'border-green-200 bg-green-50/50' : ''}>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm flex items-center gap-2">
-            {otherRole}'s Acceptance
+            {otherRole}&apos;s Acceptance
             {otherAcceptedAt && <CheckCircle2 className="h-4 w-4 text-green-600" />}
           </CardTitle>
         </CardHeader>

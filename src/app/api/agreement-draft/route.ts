@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
     let parsedJson;
     try {
       parsedJson = JSON.parse(rawText);
-    } catch (parseErr) {
+    } catch {
       console.error('Failed to parse AI output:', rawText);
       return NextResponse.json({ error: 'AI returned invalid JSON' }, { status: 502 });
     }

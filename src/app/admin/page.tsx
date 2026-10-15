@@ -1,6 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Users, ShieldCheck, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
 
@@ -15,9 +14,6 @@ export default async function AdminDashboard() {
 
   const users = profiles || [];
   const totalUsers = users.length;
-  const verifiedContractors = users.filter(
-    (u) => u.role === 'contractor' && u.is_verified
-  ).length;
   const { count: pendingVerificationsCount } = await supabase
     .from('credentials')
     .select('*', { count: 'exact', head: true })

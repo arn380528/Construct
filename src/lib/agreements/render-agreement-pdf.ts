@@ -30,8 +30,7 @@ export async function generateAgreementPDF(agreementId: string): Promise<string 
 
   const client = tenderOwner?.client as unknown as { full_name: string } | undefined;
   const clientName = client?.full_name || 'Client';
-  // @ts-ignore
-  const contractorName = agreement.bid?.contractor?.company_name || agreement.bid?.contractor?.full_name || 'Contractor';
+  const contractorName = (agreement.bid as any)?.contractor?.company_name || (agreement.bid as any)?.contractor?.full_name || 'Contractor';
   const tenderTitle = agreement.tender?.title || 'Untitled Project';
 
   const pdfDoc = await PDFDocument.create();

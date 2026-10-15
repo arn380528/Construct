@@ -61,7 +61,7 @@ export function AgreementEditor({ tenderId, isClient, agreement }: AgreementEdit
   const handleDownload = async () => {
     if (!agreement.pdf_path) return;
     setIsDownloading(true);
-    const { data, error } = await supabase.storage
+    const { data } = await supabase.storage
       .from('agreement-pdfs')
       .createSignedUrl(agreement.pdf_path, 60);
     

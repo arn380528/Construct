@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge';
-import { CheckCircle2, Clock, FileEdit, FileSignature } from 'lucide-react';
+import { CheckCircle2, Clock, FileEdit } from 'lucide-react';
 
 export function AgreementStatusBadge({ status }: { status: string }) {
   if (status === 'draft') {

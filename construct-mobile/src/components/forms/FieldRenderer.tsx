@@ -66,7 +66,7 @@ export function FieldRenderer({ field, control }: FieldRendererProps) {
                 placeholderTextColor="#999"
                 keyboardType="numeric"
                 onBlur={onBlur}
-                onChangeText={(text) => {
+                onChangeText={(text: string) => {
                   const num = parseFloat(text);
                   onChange(isNaN(num) ? undefined : num);
                 }}
