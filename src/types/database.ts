@@ -24,6 +24,9 @@ export interface Profile {
   company_name: string | null;
   city: string | null;
   bio: string | null;
+  phone?: string | null;
+  aadhar_number?: string | null;
+  email?: string | null;
   is_verified: boolean;
   created_at: string;
   updated_at: string;

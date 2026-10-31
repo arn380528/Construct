@@ -29,6 +29,11 @@ export default async function ClientLayout({
       sidebarItems={clientSidebarItems}
       userName={profile.full_name}
       userRole={profile.role}
+      isVerified={profile.is_verified}
+      userEmail={profile.details?.email}
+      userPhone={profile.details?.phone}
+      userAadhaar={profile.details?.aadhaar}
+      userCity={profile.details?.city || profile.city}
     >
       {children}
     </DashboardShell>

@@ -18,6 +18,9 @@ import { MilestoneTimeline } from '@/components/milestones/MilestoneTimeline';
 import { getCategoryIcon } from '@/lib/constants/category-icons';
 import { cn } from '@/lib/utils';
 
+import { ClientProfileCard } from '@/components/tender/ClientProfileCard';
+import { parseClientDetails } from '@/lib/auth/profile-utils';
+
 export default async function ContractorTenderDetailPage({
   params,
 }: {
@@ -34,7 +37,15 @@ export default async function ContractorTenderDetailPage({
     .select(`
       *,
       categories(name, icon, form_schema),
-      estimates!inner(total_min, total_max, duration_days, assumptions, milestones)
+      estimates!inner(total_min, total_max, duration_days, assumptions, milestones),
+      client:profiles!tenders_client_id_fkey(
+        id,
+        full_name,
+        city,
+        bio,
+        is_verified,
+        created_at
+      )
     `)
     .eq('id', id)
     .single();
@@ -42,6 +53,16 @@ export default async function ContractorTenderDetailPage({
   if (error || !tender) {
     notFound();
   }
+
+  const clientProfile = tender.client as unknown as {
+    id: string;
+    full_name: string;
+    city?: string | null;
+    bio?: string | null;
+    is_verified?: boolean;
+    created_at?: string;
+  } | null;
+  const clientDetails = parseClientDetails(clientProfile);
 
   const { data: bid } = await supabase
     .from('bids')
@@ -258,6 +279,19 @@ export default async function ContractorTenderDetailPage({
               </CardContent>
             </Card>
           )}
+
+          {/* Client Profile Card with Verified Contact & Aadhaar */}
+          <ClientProfileCard
+            client={
+              clientProfile || {
+                id: tender.client_id,
+                full_name: 'Client',
+                city: tender.city,
+                is_verified: false,
+              }
+            }
+            details={clientDetails}
+          />
 
           {/* Project Details Overview Card */}
           <Card className="border border-border">

@@ -11,6 +11,10 @@ interface DashboardShellProps {
   userName: string;
   userRole: string;
   isVerified?: boolean;
+  userEmail?: string | null;
+  userPhone?: string | null;
+  userAadhaar?: string | null;
+  userCity?: string | null;
 }
 
 export function DashboardShell({
@@ -19,6 +23,10 @@ export function DashboardShell({
   userName,
   userRole,
   isVerified,
+  userEmail,
+  userPhone,
+  userAadhaar,
+  userCity,
 }: DashboardShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
@@ -40,6 +48,10 @@ export function DashboardShell({
               userName={userName}
               userRole={userRole}
               isVerified={isVerified}
+              userEmail={userEmail}
+              userPhone={userPhone}
+              userAadhaar={userAadhaar}
+              userCity={userCity}
               onItemClick={() => setSidebarOpen(false)}
               onClose={() => setSidebarOpen(false)}
             />
@@ -48,12 +60,16 @@ export function DashboardShell({
       )}
 
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:shrink-0 border-r border-sidebar-border bg-sidebar">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:shrink-0 max-h-screen overflow-hidden border-r border-sidebar-border bg-sidebar">
         <Sidebar
           items={sidebarItems}
           userName={userName}
           userRole={userRole}
           isVerified={isVerified}
+          userEmail={userEmail}
+          userPhone={userPhone}
+          userAadhaar={userAadhaar}
+          userCity={userCity}
         />
       </aside>
 
@@ -63,6 +79,8 @@ export function DashboardShell({
           userName={userName}
           userRole={userRole}
           isVerified={isVerified}
+          userEmail={userEmail}
+          userPhone={userPhone}
           onMenuClick={() => setSidebarOpen(true)}
         />
 

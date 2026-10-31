@@ -40,7 +40,7 @@ export default async function ContractorMyBidsPage() {
       status,
       created_at,
       tender_id,
-      tenders(title, city, categories(name, icon))
+      tenders:tenders!bids_tender_id_fkey(title, city, categories(name, icon))
     `)
     .eq('contractor_id', user.id)
     .order('created_at', { ascending: false });

@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { getDashboardForRole, type UserRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
+import { LogoutButton } from '@/components/auth/LogoutButton';
 import {
   FileText,
   Calculator,
@@ -53,6 +54,7 @@ export default async function HomePage() {
     data: { user },
   } = await supabase.auth.getUser();
 
+  let userRole: UserRole | null = null;
   // If already signed in, redirect to role dashboard
   if (user) {
     const { data: profile } = await supabase
@@ -64,6 +66,7 @@ export default async function HomePage() {
     if (profile?.role) {
       redirect(getDashboardForRole(profile.role as UserRole));
     }
+    userRole = (profile?.role as UserRole) || null;
   }
 
   return (
@@ -80,18 +83,36 @@ export default async function HomePage() {
 
           <div className="flex items-center gap-2.5">
             <ThemeToggle />
-            <Link
-              href="/login"
-              className={cn(buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-9 px-3 text-xs' }))}
-            >
-              Log in
-            </Link>
-            <Link
-              href="/signup"
-              className={cn(buttonVariants({ size: 'sm', className: 'h-9 px-4 text-xs' }))}
-            >
-              Sign up
-            </Link>
+            {user ? (
+              <>
+                <Link
+                  href={userRole ? getDashboardForRole(userRole) : '/client'}
+                  className={cn(buttonVariants({ size: 'sm', className: 'h-9 px-3 text-xs' }))}
+                >
+                  Dashboard
+                </Link>
+                <LogoutButton
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 px-3 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                />
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className={cn(buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-9 px-3 text-xs' }))}
+                >
+                  Log in
+                </Link>
+                <Link
+                  href="/signup"
+                  className={cn(buttonVariants({ size: 'sm', className: 'h-9 px-4 text-xs' }))}
+                >
+                  Sign up
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>

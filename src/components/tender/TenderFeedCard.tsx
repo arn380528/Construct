@@ -21,6 +21,8 @@ interface TenderFeedCardProps {
   bidCount: number;
   hasMyBid: boolean;
   createdAt: string;
+  clientName?: string | null;
+  clientVerified?: boolean;
   clientRating?: number | null;
   clientReviewCount?: number;
 }
@@ -39,6 +41,8 @@ export function TenderFeedCard({
   bidCount,
   hasMyBid,
   createdAt,
+  clientName,
+  clientVerified,
   clientRating,
   clientReviewCount = 0,
 }: TenderFeedCardProps) {
@@ -51,13 +55,23 @@ export function TenderFeedCard({
         <CardContent className="p-5">
           <div className="flex items-start justify-between gap-4 mb-3">
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   {React.createElement(getCategoryIcon(categoryIcon), {
                     className: 'h-3.5 w-3.5 text-accent shrink-0',
                   })}
                   <span>{categoryName}</span>
                 </span>
+                {clientName && (
+                  <span className="text-xs text-muted-foreground flex items-center gap-1">
+                    &bull; Posted by <strong className="text-foreground font-medium">{clientName}</strong>
+                    {clientVerified && (
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1 py-0.2 rounded font-medium">
+                        ✓ Verified
+                      </span>
+                    )}
+                  </span>
+                )}
                 {hasMyBid && (
                   <Badge variant="accent" className="gap-1 text-[11px] py-0 h-4">
                     <CheckCircle2 className="h-3 w-3" /> Bid placed

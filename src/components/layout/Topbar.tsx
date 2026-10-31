@@ -2,10 +2,11 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Menu, LogOut } from 'lucide-react';
+import { Menu, LogOut, ChevronDown } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { createClient } from '@/lib/supabase/client';
+import { LogoutButton } from '@/components/auth/LogoutButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +20,8 @@ interface TopbarProps {
   userName: string;
   userRole: string;
   isVerified?: boolean;
+  userEmail?: string | null;
+  userPhone?: string | null;
   onMenuClick: () => void;
 }
 
@@ -40,7 +43,7 @@ const routeTitles: Record<string, string> = {
   '/admin/disputes': 'Dispute Queue',
 };
 
-export function Topbar({ userName, userRole, isVerified, onMenuClick }: TopbarProps) {
+export function Topbar({ userName, userRole, isVerified, userEmail, userPhone, onMenuClick }: TopbarProps) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -56,10 +59,13 @@ export function Topbar({ userName, userRole, isVerified, onMenuClick }: TopbarPr
   };
 
   const handleLogout = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push('/login');
-    router.refresh();
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      window.location.href = '/login';
+    } catch {
+      window.location.href = '/login';
+    }
   };
 
   return (
@@ -81,7 +87,7 @@ export function Topbar({ userName, userRole, isVerified, onMenuClick }: TopbarPr
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2.5">
         <ThemeToggle />
 
         {/* User Dropdown Menu */}
@@ -100,15 +106,21 @@ export function Topbar({ userName, userRole, isVerified, onMenuClick }: TopbarPr
                 <span className="hidden sm:inline-block text-xs font-medium max-w-[120px] truncate">
                   {userName || 'User'}
                 </span>
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
               </Button>
             }
           />
-          <DropdownMenuContent align="end" className="w-56 p-2">
+          <DropdownMenuContent align="end" className="w-64 p-2 shadow-lg">
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
-                <p className="text-sm font-semibold leading-none truncate">{userName || 'User'}</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs text-muted-foreground capitalize font-medium">{userRole}</span>
+                <p className="text-sm font-semibold leading-none truncate text-foreground">{userName || 'User'}</p>
+                {userEmail && (
+                  <p className="text-xs text-muted-foreground truncate">{userEmail}</p>
+                )}
+                <div className="flex items-center gap-2 mt-1.5 pt-0.5">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                    {userRole}
+                  </span>
                   {userRole === 'contractor' && (
                     <StatusBadge
                       status={isVerified ? 'verified' : 'unverified'}
@@ -121,14 +133,28 @@ export function Topbar({ userName, userRole, isVerified, onMenuClick }: TopbarPr
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem
+              variant="destructive"
               onClick={handleLogout}
-              className="text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer gap-2"
+              className="cursor-pointer gap-2 text-destructive focus:bg-destructive/10 focus:text-destructive py-2"
             >
               <LogOut className="h-4 w-4" />
-              <span>Log out</span>
+              <span className="font-medium text-xs">Log out</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {/* Visible direct logout button */}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleLogout}
+          className="h-9 px-2.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5 shrink-0"
+          title="Log out"
+          aria-label="Log out"
+        >
+          <LogOut className="h-4 w-4" />
+          <span className="hidden md:inline text-xs font-medium">Log out</span>
+        </Button>
       </div>
     </header>
   );

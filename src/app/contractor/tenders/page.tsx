@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Search } from 'lucide-react';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 
 export const metadata = {
   title: 'Tender Feed',
@@ -16,6 +17,8 @@ interface ReviewRating {
 }
 
 interface ClientProfileWithReviews {
+  full_name?: string;
+  is_verified?: boolean;
   reviews_received?: ReviewRating[];
 }
 
@@ -33,6 +36,7 @@ export default async function ContractorTendersFeedPage({
 
   const params = await searchParams;
   const cityFilter = typeof params.city === 'string' ? params.city : '';
+  const statusFilter = typeof params.status === 'string' ? params.status : 'published';
 
   let query = supabase
     .from('tenders')
@@ -45,15 +49,21 @@ export default async function ContractorTendersFeedPage({
       budget_max,
       desired_start,
       photos,
+      status,
       created_at,
       categories(id, name, icon),
-      bids(id, contractor_id),
+      bids:bids!bids_tender_id_fkey(id, contractor_id),
       client:profiles!tenders_client_id_fkey(
+        full_name,
+        is_verified,
         reviews_received:reviews!reviews_reviewee_id_fkey(rating)
       )
     `)
-    .eq('status', 'published')
     .order('created_at', { ascending: false });
+
+  if (statusFilter && statusFilter !== 'all') {
+    query = query.eq('status', statusFilter);
+  }
 
   if (cityFilter) {
     query = query.ilike('city', `%${cityFilter}%`);
@@ -74,9 +84,38 @@ export default async function ContractorTendersFeedPage({
         description={`${count} verified construction project${count === 1 ? '' : 's'} open for bidding.`}
       />
 
+      {/* Status Filter Tabs */}
+      <div className="flex items-center gap-2 border-b border-border pb-3">
+        <Link
+          href={`/contractor/tenders?status=published${cityFilter ? `&city=${cityFilter}` : ''}`}
+          className={cn(
+            buttonVariants({
+              variant: statusFilter === 'published' ? 'default' : 'ghost',
+              size: 'sm',
+            }),
+            'text-xs'
+          )}
+        >
+          Open Tenders
+        </Link>
+        <Link
+          href={`/contractor/tenders?status=all${cityFilter ? `&city=${cityFilter}` : ''}`}
+          className={cn(
+            buttonVariants({
+              variant: statusFilter === 'all' ? 'default' : 'ghost',
+              size: 'sm',
+            }),
+            'text-xs'
+          )}
+        >
+          All Visible (New & Old)
+        </Link>
+      </div>
+
       {/* Filter Bar */}
       <div className="flex gap-3 items-center bg-card p-2 rounded-xl border border-border">
         <form className="flex-1 flex gap-2" action="/contractor/tenders">
+          <input type="hidden" name="status" value={statusFilter} />
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -147,6 +186,8 @@ export default async function ContractorTendersFeedPage({
                 bidCount={bids.length}
                 hasMyBid={!!myBid}
                 createdAt={tender.created_at}
+                clientName={client?.full_name}
+                clientVerified={client?.is_verified}
                 clientRating={avgRating}
                 clientReviewCount={reviewCount}
               />
